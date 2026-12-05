@@ -422,7 +422,7 @@ function report(){
 }
 
 const VIEWS=['overview','archive','live','report','settings'];let GATE=false,SET={};
-async function jf(u,o){const r=await fetch(u,Object.assign({credentials:'same-origin',headers:{'content-type':'application/json'}},o||{}));let d={};try{d=await r.json()}catch(e){}if(!r.ok){const er=new Error(d.error||('HTTP '+r.status));er.status=r.status;throw er}return d}
+async function jf(u,o){const r=await fetch(u,Object.assign({credentials:'same-origin',headers:{'content-type':'application/json'}},o||{}));let d={};try{d=await r.json()}catch(e){}if(!r.ok){let m=d.error||('HTTP '+r.status);if(/daily row (read|write) limit/i.test(m))m='وصلنا الحد اليومي لقاعدة البيانات المجانية. يرجع يشتغل الساعة 4 الفجر بتوقيت الإمارات، وبياناتك محفوظة.';const er=new Error(m);er.status=r.status;throw er}return d}
 function flash(m){const ok=m.startsWith('ok-');let t=m;if(ok)t=`تم الربط: ${m.slice(3)} حساب. اضغط «تحديث الأرشيف الحين» عشان يسحب المنشورات القديمة.`;else if(m==='err-state')t='انتهت صلاحية محاولة الربط، جرّب مرة ثانية.';else if(m==='err-cancel')t='تم إلغاء الربط.';else if(m.startsWith('err-'))t='ما زبط الربط: '+m.slice(4);setTimeout(()=>{$('setMsg').innerHTML=`<div class="msg ${ok?'ok':'err'}">${esc(t)}</div>`},0)}
 function loadReal(d){
   LIVEMODE=true;NOW=new Date();
