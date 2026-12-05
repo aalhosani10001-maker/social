@@ -33,3 +33,4 @@ jobs:
           wrangler d1 execute rased --remote --file server/schema.sql -y
       - name: Deploy
         run: wrangler deploy
+# token updated 2026-12-05
