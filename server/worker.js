@@ -120,7 +120,7 @@ async function syncAccount(env, c, a) {
 // Indexes that keep reads small (applied once by the worker, in case the deploy step could not).
 async function migrate(env) {
   const v = await getS(env, 'schema_v');
-  if (v === '4') return;
+  if (v === '5') return;
   if (v !== '3') {
   await env.DB.batch([
     env.DB.prepare('DROP INDEX IF EXISTS idx_posts_pending'),
@@ -128,8 +128,9 @@ async function migrate(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_posts_time ON posts(created_at)'),
     env.DB.prepare("INSERT INTO settings(k,v) VALUES('schema_v','3') ON CONFLICT(k) DO UPDATE SET v='3'")]);
   }
-  try { await env.DB.prepare('ALTER TABLE posts ADD COLUMN extra TEXT').run(); } catch (e) { /* already there */ }
-  await setS(env, 'schema_v', '4');
+  if (v !== '4' && v !== '5') { try { await env.DB.prepare('ALTER TABLE posts ADD COLUMN extra TEXT').run(); } catch (e) { /* already there */ } }
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS followers_daily (account_id TEXT, day TEXT, n INTEGER, t INTEGER, PRIMARY KEY (account_id, day))').run();
+  await setS(env, 'schema_v', '5');
 }
 
 async function syncStep(env, c = ctx()) {
@@ -154,6 +155,24 @@ async function syncStep(env, c = ctx()) {
   out.pendingPages = ok.filter(a => !a.archive_done).length; out.pendingInsights = pend.p; out.done = !out.pendingPages && !pend.p;
   if (out.done) out.total = (await env.DB.prepare('SELECT COUNT(*) t FROM posts').first()).t;
   return out;
+}
+
+// Once a day: record follower counts so reports can show follower growth.
+async function followersDaily(env, c) {
+  const day = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); // UAE date
+  if (await getS(env, 'fol_day') === day) return;
+  const { results: accts } = await env.DB.prepare("SELECT id, platform, token FROM accounts WHERE meta IS NULL OR meta NOT LIKE 'err:%'").all();
+  const writes = [];
+  for (const a of accts) {
+    try {
+      const d = await gget(c, `${G}/${a.id}?fields=${a.platform === 'fb' ? 'followers_count,fan_count' : 'followers_count'}&access_token=${a.token}`);
+      const n = d.followers_count || d.fan_count || 0; if (!n) continue;
+      writes.push(env.DB.prepare('INSERT OR REPLACE INTO followers_daily(account_id,day,n,t) VALUES(?,?,?,?)').bind(a.id, day, n, now()));
+      writes.push(env.DB.prepare('UPDATE accounts SET followers=? WHERE id=?').bind(n, a.id));
+    } catch (e) { if (e.message === 'budget') break; }
+  }
+  await runBatch(env, writes);
+  await setS(env, 'fol_day', day);
 }
 
 // Instagram stories live only 24 hours and Meta gives no archive of old ones,
@@ -270,7 +289,9 @@ async function dataDump(env) {
   const { results: accounts } = await env.DB.prepare('SELECT id,platform,name,handle,followers,linked_at,archive_done,meta FROM accounts').all();
   const { results: posts } = await env.DB.prepare('SELECT id,account_id,platform,type,caption,permalink,created_at,views,reach,likes,comments,shares,saves,extra FROM posts ORDER BY created_at').all();
   const { results: snaps } = await env.DB.prepare('SELECT post_id,t,views FROM snapshots WHERE t > ? ORDER BY t').bind(now() - 8 * 86400).all();
-  return { accounts, posts, snaps };
+  let followers = [];
+  try { followers = (await env.DB.prepare('SELECT account_id, t, n FROM followers_daily ORDER BY t').all()).results; } catch (e) {}
+  return { accounts, posts, snaps, followers };
 }
 
 async function api(req, env, path) {
@@ -321,6 +342,6 @@ export default {
     } catch (e) { return json({ error: String(e.message || e) }, 500); }
   },
   async scheduled(ev, env, ctxw) {
-    ctxw.waitUntil((async () => { const c = ctx(); await migrate(env); await stories(env, c); await snapshot(env, c); await syncStep(env, c); })());
+    ctxw.waitUntil((async () => { const c = ctx(); await migrate(env); await followersDaily(env, c); await stories(env, c); await snapshot(env, c); await syncStep(env, c); })());
   }
 };

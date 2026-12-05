@@ -63,7 +63,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
   <a href="#overview" data-v="overview">نظرة عامة</a>
   <a href="#archive" data-v="archive">الأرشيف</a>
   <a href="#live" data-v="live">الرصد المباشر</a>
-  <a href="#report" data-v="report">التقرير الشهري</a>
+  <a href="#report" data-v="report">التقارير</a>
   <a href="#settings" data-v="settings">الإعدادات</a>
 </nav>
 
@@ -155,9 +155,28 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .rep p{max-width:68ch}
 .rep ol{padding-inline-start:1.3em}
 .rep li{margin-bottom:8px}
+.rb{margin-bottom:10px}.rbg{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0}.rbg label{display:grid;gap:4px;font-size:14px;color:var(--mut)}.rbg select,.rbg input{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)}.chk{display:flex;align-items:center;gap:8px;min-height:44px}.chk input{width:20px;height:20px}.rbp{border:1px solid var(--line);border-radius:10px;margin:6px 0 14px;padding:6px 12px}.rbp div{display:flex;flex-wrap:wrap;gap:4px 16px}
 .cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:16px 0}
 </style>
 <main id="v-report" class="band rep" hidden>
+  <section class="panel rb" aria-labelledby="rbT">
+    <h2 id="rbT">اطلع تقرير</h2>
+    <p class="mut" style="margin-top:0">تقرير مرتب بهوية المدينة، تحفظه ملف بي دي إف أو تحمّله باوربوينت وترسله للإدارة.</p>
+    <div class="rbg">
+      <label>نوع التقرير<select id="rbKind"><option value="week">أسبوعي</option><option value="month" selected>شهري</option><option value="quarter">فصلي (ربع سنوي)</option><option value="year">سنوي</option><option value="custom">فترة أحددها</option></select></label>
+      <label id="rbPA">الفترة<select id="rbA"></select></label>
+      <label id="rbCA" hidden>من<input type="date" id="rbA1"></label><label id="rbCA2" hidden>إلى<input type="date" id="rbA2"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="rbCmp"> تقرير مقارنة مع فترة ثانية أختارها</label>
+    <div class="rbg" id="rbCmpBox" hidden>
+      <label id="rbPB">قارن مع<select id="rbB"></select></label>
+      <label id="rbCB" hidden>من<input type="date" id="rbB1"></label><label id="rbCB2" hidden>إلى<input type="date" id="rbB2"></label>
+    </div>
+    <p class="mut" id="rbAuto" style="margin:6px 0 10px">بدون اختيار مقارنة، التقرير يقارن تلقائياً مع الفترة اللي قبلها.</p>
+    <fieldset class="rbp"><legend>المنصات</legend><div id="rbPl"></div></fieldset>
+    <button type="button" class="btn" id="rbGo">اطلع التقرير</button> <span class="mut" id="rbMsg" role="status"></span>
+  </section>
+  <h3 style="margin-top:26px">ملخص سريع للشهر</h3>
   <div class="filters"><select id="fMonth" aria-label="الشهر"></select><button type="button" id="copyRep">نسخ نص التقرير</button><span class="mut" id="copyMsg" role="status"></span></div>
   <h2 id="rpTitle"></h2>
   <p id="rpLead"></p>
@@ -374,6 +393,7 @@ function live(){
 }
 
 function report(){
+  if(!$('rbA').options.length)rbFill();rbPlats();
   const ms=months(12).reverse();if(!st.month)st.month=ms[0].getTime();
   $('fMonth').innerHTML=ms.map(m=>`<option value="${m.getTime()}">${MON[m.getMonth()]} ${m.getFullYear()}</option>`).join('');$('fMonth').value=st.month;
   const m=new Date(+st.month),pm=new Date(m.getFullYear(),m.getMonth()-1,1);
@@ -458,6 +478,31 @@ $('dlgList').innerHTML=KEYS.map(k=>`<button type="button" data-p="${k}"><i class
 $('dlgList').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;if(LIVEMODE&&(b.dataset.p==='ig'||b.dataset.p==='fb')){location.href='/auth/meta/start';return}$('dlgMsg').textContent=LIVEMODE?`ربط ${P[b.dataset.p].n}: قريباً.`:`ربط ${P[b.dataset.p].n} يشتغل في النسخة المرفوعة على الخادم. هنا بيانات تجريبية.`});
 $('addBtn').addEventListener('click',()=>{$('dlgMsg').textContent='';try{$('dlg').showModal()}catch(err){$('dlg').setAttribute('open','')}});
 let AR=[],PD=null,PDNEXT=null;
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const QN=['الأول','الثاني','الثالث','الرابع'];
+function periods(k){const t=new Date();t.setHours(0,0,0,0);const L=[];
+  if(k==='week'){const d=new Date(t);d.setDate(d.getDate()-((d.getDay()+6)%7));for(let i=0;i<16;i++){const s0=new Date(d);s0.setDate(d.getDate()-7*i);const e0=new Date(s0);e0.setDate(s0.getDate()+6);L.push([ymd(s0)+'_'+ymd(e0),`${s0.getDate()}/${s0.getMonth()+1} – ${e0.getDate()}/${e0.getMonth()+1}/${e0.getFullYear()}${i===0?' (هذا الأسبوع)':''}`])}}
+  if(k==='month')for(let i=0;i<24;i++){const s0=new Date(t.getFullYear(),t.getMonth()-i,1),e0=new Date(t.getFullYear(),t.getMonth()-i+1,0);L.push([ymd(s0)+'_'+ymd(e0),MON[s0.getMonth()]+' '+s0.getFullYear()])}
+  if(k==='quarter'){const q0=Math.floor(t.getMonth()/3);for(let i=0;i<12;i++){const s0=new Date(t.getFullYear(),(q0-i)*3,1),e0=new Date(s0.getFullYear(),s0.getMonth()+3,0);L.push([ymd(s0)+'_'+ymd(e0),'الربع '+QN[Math.floor(s0.getMonth()/3)]+' '+s0.getFullYear()])}}
+  if(k==='year')for(let i=0;i<8;i++){const y=t.getFullYear()-i;L.push([y+'-01-01_'+y+'-12-31',String(y)+(i===0?' (حتى الحين)':'')])}
+  return L}
+function rbFill(){const k=$('rbKind').value,c=k==='custom',cmp=$('rbCmp').checked;
+  ['rbPA','rbPB'].forEach(id=>$(id).hidden=c);['rbCA','rbCA2','rbCB','rbCB2'].forEach(id=>$(id).hidden=!c);
+  $('rbCmpBox').hidden=!cmp;$('rbAuto').hidden=cmp;
+  if(!c){const L=periods(k);const o=L.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');$('rbA').innerHTML=o;$('rbB').innerHTML=o;
+    $('rbA').selectedIndex=k==='week'||k==='month'?1:0;$('rbB').selectedIndex=$('rbA').selectedIndex+1}
+  else{const t=new Date();if(!$('rbA2').value){$('rbA2').value=ymd(t);const s0=new Date(t);s0.setDate(t.getDate()-29);$('rbA1').value=ymd(s0)}}}
+function rbPlats(){const have=LIVEMODE?[...new Set((SET.accounts||[]).map(a=>a.platform))]:['ig','fb'];
+  $('rbPl').innerHTML=KEYS.map(k=>{const on=have.includes(k);return`<label class="chk"><input type="checkbox" value="${k}" ${on?'checked':'disabled'}> ${P[k].n}${on?'':' <small class="mut">(غير مربوط)</small>'}</label>`}).join('')}
+$('rbKind').addEventListener('change',rbFill);$('rbCmp').addEventListener('change',rbFill);
+$('rbGo').addEventListener('click',()=>{const k=$('rbKind').value,cmp=$('rbCmp').checked;
+  const a=k==='custom'?$('rbA1').value+'_'+$('rbA2').value:$('rbA').value,b=cmp?(k==='custom'?$('rbB1').value+'_'+$('rbB2').value:$('rbB').value):'';
+  const pl=[...$('rbPl').querySelectorAll('input:checked')].map(i=>i.value);
+  if(!pl.length){$('rbMsg').textContent='اختر منصة وحدة على الأقل.';return}
+  if(/^_|_$/.test(a)||(cmp&&/^_|_$/.test(b))){$('rbMsg').textContent='حدد تاريخ البداية والنهاية.';return}
+  if(!LIVEMODE){$('rbMsg').textContent='التقارير تشتغل في النسخة المرفوعة على الخادم.';return}
+  location.href='/report.html?k='+k+'&a='+a+(b?'&b='+b+'&cmp=1':'')+'&pl='+pl.join(',')});
+
 const kv=(l,v)=>`<div><span class="mut">${l}</span><b>${typeof v==='number'?fmt(v):esc(v)}</b></div>`;
 const when=t=>new Date(t*1000).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 async function loadCm(more){const box=$('pdCm');if(!more)box.innerHTML='<p class="mut">جاري تحميل التعليقات…</p>';$('pdMore').hidden=true;

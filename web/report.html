@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>تقرير راصد</title>
+<meta name="theme-color" content="#31006F">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&display=swap" rel="stylesheet">
+<style>
+/* Report in the SCHS identity: purple #31006F main, teal #3B9C9E secondary, light #F1EDF5, Almarai */
+:root{--pu:#31006F;--pu2:#5D348C;--pu3:#A184BB;--pu4:#E4DBEC;--bgp:#F1EDF5;--te:#3B9C9E;--te4:#D6E7E5;--ink:#1d1a24;--mut:#656263;--line:#e3dcea;--up:#1f8a5b;--dn:#c2271d}
+*{box-sizing:border-box}
+html,body{margin:0;background:#e9e6ee;color:var(--ink);font:11pt/1.55 Almarai,"Geeza Pro",Tahoma,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:var(--pu);color:#fff}
+.bar button,.bar a{font:inherit;font-size:15px;min-height:44px;border:0;border-radius:10px;padding:0 14px;background:#fff;color:var(--pu);font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.bar .sp{flex:1}.bar small{opacity:.85;width:100%}
+#pages{padding:16px 0 40px}
+.page{width:210mm;min-height:297mm;margin:0 auto 14px;background:#fff;position:relative;padding:16mm 16mm 18mm 20mm;box-shadow:0 4px 20px rgba(49,0,111,.12);overflow:hidden;page-break-after:always;break-after:page;display:flex;flex-direction:column}
+.page::before{content:"";position:absolute;top:0;bottom:0;right:0;width:6mm;background:linear-gradient(#31006F,#5D348C 30%,#A184BB 65%,#E4DBEC)}
+.ph{display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--pu4);padding-bottom:3mm;margin-bottom:6mm;color:var(--mut);font-size:9pt}
+.ph b{color:var(--pu)}
+.pf{margin-top:auto;padding-top:4mm;display:flex;justify-content:space-between;color:var(--mut);font-size:8.5pt;border-top:1px solid var(--line)}
+.pf .h{color:var(--pu);font-weight:700;direction:ltr}
+h1{font-size:30pt;line-height:1.2;color:var(--pu);margin:0 0 4mm;font-weight:800}
+h2{font-size:16pt;color:var(--pu);margin:0 0 4mm;font-weight:800}
+h3{font-size:12pt;color:var(--pu2);margin:6mm 0 2.5mm;font-weight:700}
+p{margin:0 0 3mm}
+.cover{background:var(--bgp)}
+.cover .org{font-size:13pt;color:var(--mut);margin-top:22mm}
+.cover .kind{display:inline-block;background:var(--pu);color:#fff;border-radius:99px;padding:2mm 6mm;font-size:12pt;margin:14mm 0 6mm}
+.cover .per{font-size:15pt;color:var(--te);font-weight:700;margin-bottom:3mm}
+.cover .meta{color:var(--mut);font-size:10.5pt}
+.cover .mark{position:absolute;left:-45mm;top:-45mm;width:120mm;height:120mm;border-radius:50%;border:16mm solid var(--pu4);opacity:.8}
+.cover>*{position:relative;z-index:1}.cover .mark{z-index:0}.cover .sum{background:#fff}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin:2mm 0 5mm}
+.kpi{border:1px solid var(--line);border-radius:3mm;padding:3mm 4mm;background:#fff}
+.kpi .l{color:var(--mut);font-size:9pt}
+.kpi .v{font-size:17pt;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.3}
+.kpi .c{font-size:9pt;font-weight:700}
+.up{color:var(--up)}.dn{color:var(--dn)}.eq{color:var(--mut)}
+.sum{background:var(--bgp);border-radius:3mm;padding:4mm 5mm;margin-bottom:4mm}
+.sum li{margin-bottom:1.8mm}
+.sum ul{margin:0;padding-inline-start:5mm}
+table{width:100%;border-collapse:collapse;font-size:9.5pt;margin-bottom:3mm}
+th{background:var(--pu);color:#fff;font-weight:700;text-align:right;padding:2mm 2.5mm}
+td{padding:1.4mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
+tr:nth-child(even) td{background:#faf8fc}
+td.n,th.n{text-align:left;direction:ltr;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.t{max-width:70mm}
+.tag{display:inline-block;font-size:8pt;background:var(--te4);color:#1d5f60;border-radius:99px;padding:0 2mm;margin-inline-start:1mm}
+.chart svg{width:100%;height:auto;display:block}
+.leg{display:flex;gap:6mm;font-size:9pt;color:var(--mut);margin:1mm 0 3mm}
+.leg i{display:inline-block;width:3mm;height:3mm;border-radius:1mm;margin-inline-end:1.5mm;vertical-align:middle}
+.note{font-size:8.5pt;color:var(--mut)}
+.recs li{margin-bottom:2.5mm}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+.msgbox{max-width:520px;margin:12vh auto;background:#fff;border-radius:14px;padding:24px;text-align:center}
+@page{size:A4;margin:0}
+@media print{html,body{background:#fff}.bar{display:none}#pages{padding:0}.page{margin:0;box-shadow:none;zoom:1!important}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a href="/#report">رجوع</a>
+  <span class="sp"></span>
+  <button type="button" id="pdfBtn">حفظ ملف بي دي إف</button>
+  <button type="button" id="pptBtn">تحميل باوربوينت</button>
+  <small id="barMsg" role="status"></small>
+</div>
+<div id="pages"></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const PL={ig:{n:'إنستقرام',c:'#d6246e'},fb:{n:'فيسبوك',c:'#1877f2'},x:{n:'إكس',c:'#7a7f8c'},tt:{n:'تيك توك',c:'#00a3a3'}};
+const TY={video:'فيديو وريلز',photo:'صورة',album:'ألبوم صور',text:'نص',story:'ستوري'};
+const MON=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const DAY=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const QN=['الأول','الثاني','الثالث','الرابع'];
+const KIND={week:'التقرير الأسبوعي',month:'التقرير الشهري',quarter:'التقرير الفصلي',year:'التقرير السنوي',custom:'تقرير فترة محددة'};
+const fmt=n=>Math.round(n||0).toLocaleString('en-US');
+const f1=n=>(n||0).toFixed(1);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sum=(a,f)=>a.reduce((s,x)=>s+(f(x)||0),0);
+const chg=(a,b)=>b?(a-b)/b*100:(a?null:0);
+const chgTxt=c=>c==null?'جديد':Math.abs(c)<0.05?'0.0%':(c>0?'+':'')+c.toFixed(1)+'%';
+const chgCls=c=>c==null||c>0.05?'up':c<-0.05?'dn':'eq';
+const dstr=d=>`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;
+const parseD=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+
+const q=new URLSearchParams(location.search);
+const kind=q.get('k')||'month';
+const rng=s=>{const [a,b]=(s||'').split('_');if(!a||!b)return null;const s0=parseD(a),e0=parseD(b);e0.setHours(23,59,59,999);return{s:s0,e:e0}};
+const A=rng(q.get('a'));let B=rng(q.get('b'));const explicitCmp=q.get('cmp')==='1';
+const plats=(q.get('pl')||'ig,fb').split(',').filter(k=>PL[k]);
+
+function label(r){
+  if(!r)return'';const s=r.s,e=r.e;
+  if(kind==='month')return MON[s.getMonth()]+' '+s.getFullYear();
+  if(kind==='year')return'سنة '+s.getFullYear();
+  if(kind==='quarter')return'الربع '+QN[Math.floor(s.getMonth()/3)]+' '+s.getFullYear();
+  if(kind==='week')return'أسبوع '+dstr(s)+' – '+dstr(e);
+  return dstr(s)+' – '+dstr(e);
+}
+function prevOf(r){
+  const s=r.s,e=r.e;
+  if(kind==='month')return{s:new Date(s.getFullYear(),s.getMonth()-1,1),e:new Date(s.getFullYear(),s.getMonth(),0,23,59,59,999)};
+  if(kind==='quarter')return{s:new Date(s.getFullYear(),s.getMonth()-3,1),e:new Date(s.getFullYear(),s.getMonth(),0,23,59,59,999)};
+  if(kind==='year')return{s:new Date(s.getFullYear()-1,0,1),e:new Date(s.getFullYear()-1,11,31,23,59,59,999)};
+  const len=e-s;const ne=new Date(s.getTime()-1);return{s:new Date(ne.getTime()-len),e:ne};
+}
+
+function stats(posts,r,fol){
+  const ps=posts.filter(p=>p.dt>=r.s&&p.dt<=r.e);
+  const feed=ps.filter(p=>p.type!=='story'),sto=ps.filter(p=>p.type==='story');
+  const o={n:feed.length,ns:sto.length,views:sum(feed,p=>p.views),reach:sum(feed,p=>p.reach),likes:sum(feed,p=>p.likes),comments:sum(feed,p=>p.comments),shares:sum(feed,p=>p.shares),saves:sum(feed,p=>p.saves)};
+  o.eng=o.likes+o.comments+o.shares+o.saves;o.rate=o.views?o.eng/o.views*100:0;o.avgViews=o.n?o.views/o.n:0;o.avgShares=o.n?o.shares/o.n:0;
+  o.sViews=sum(sto,p=>p.views);o.sReach=sum(sto,p=>p.reach);o.sReplies=sum(sto,p=>p.comments);o.sShares=sum(sto,p=>p.shares);
+  const nav=k=>sum(sto,p=>p.x&&p.x.nav?p.x.nav[k]:0);o.sExit=nav('tap_exit');o.sFwd=nav('tap_forward');o.sBack=nav('tap_back');o.sSwipe=nav('swipe_forward');
+  o.sVisits=sum(sto,p=>p.x?p.x.profile_visits:0);o.sFollows=sum(sto,p=>p.x?p.x.follows:0);
+  o.sAvg=o.ns?o.sViews/o.ns:0;o.sExitRate=o.sViews?(o.sExit+o.sSwipe)/o.sViews*100:0;
+  o.plat=plats.map(k=>{const a=feed.filter(p=>p.platform===k),s=sto.filter(p=>p.platform===k);const v=sum(a,p=>p.views),e=sum(a,p=>p.likes+p.comments+p.shares+p.saves);return{k,n:a.length,ns:s.length,views:v,likes:sum(a,p=>p.likes),comments:sum(a,p=>p.comments),shares:sum(a,p=>p.shares),saves:sum(a,p=>p.saves),rate:v?e/v*100:0,sViews:sum(s,p=>p.views)}});
+  o.types=Object.keys(TY).filter(t=>t!=='story').map(t=>{const a=feed.filter(p=>p.type===t);const v=sum(a,p=>p.views),e=sum(a,p=>p.likes+p.comments+p.shares+p.saves);return{t,n:a.length,avgViews:a.length?v/a.length:0,avgShares:a.length?sum(a,p=>p.shares)/a.length:0,rate:v?e/v*100:0}}).filter(x=>x.n);
+  o.topViews=[...feed].sort((a,b)=>b.views-a.views).slice(0,5);
+  o.topShares=[...feed].filter(p=>p.shares>0).sort((a,b)=>b.shares-a.shares).slice(0,5);
+  o.topStories=[...sto].sort((a,b)=>b.views-a.views).slice(0,5);
+  const wd=Array.from({length:7},()=>[0,0]);const hr=Array.from({length:8},()=>[0,0]);
+  for(const p of feed){wd[p.dt.getDay()][0]+=p.views;wd[p.dt.getDay()][1]++;const h=Math.floor(p.dt.getHours()/3);hr[h][0]+=p.views;hr[h][1]++}
+  const best=(arr,min)=>{let bi=-1,bv=-1;arr.forEach(([v,n],i)=>{if(n>=min&&v/n>bv){bv=v/n;bi=i}});return bi};
+  const mn=Math.max(1,Math.floor(feed.length/20));o.bestDay=best(wd,mn);o.bestHour=best(hr,mn);
+  // time buckets for the chart
+  const days=(r.e-r.s)/864e5;o.unit=days<=35?'day':days<=130?'week':'month';
+  const keyOf=d=>o.unit==='day'?Math.floor((d-r.s)/864e5):o.unit==='week'?Math.floor((d-r.s)/(7*864e5)):(d.getFullYear()-r.s.getFullYear())*12+d.getMonth()-r.s.getMonth();
+  const nb=keyOf(new Date(r.e.getTime()))+1;o.series=Array(nb).fill(0);o.labels=[];
+  for(let i=0;i<nb;i++){if(o.unit==='day'){const d=new Date(r.s.getTime()+i*864e5);o.labels.push(String(d.getDate()))}else if(o.unit==='week'){o.labels.push('أ'+(i+1))}else{o.labels.push(MON[(r.s.getMonth()+i)%12].slice(0,3))}}
+  for(const p of feed){const k=keyOf(p.dt);if(k>=0&&k<nb)o.series[k]+=p.views}
+  // followers from the daily record
+  if(fol&&fol.length){const pick=(t)=>{let best=null;for(const f of fol){if(f.t<=t)best=f}return best};let s0=0,s1=0,ok=true;
+    for(const k of plats){const fs=fol.filter(f=>f.platform===k);if(!fs.length)continue;const a=pick.call(null,0)||null;const st=fs.filter(f=>f.t<=r.s.getTime()/1000+86400).pop()||fs[0];const en=fs.filter(f=>f.t<=r.e.getTime()/1000).pop();if(!en||st.t>r.s.getTime()/1000+2*86400){ok=false;continue}s0+=st.n;s1+=en.n}
+    o.fol=ok&&s1?{start:s0,end:s1,diff:s1-s0}:null}
+  return o;
+}
+
+function insights(a,b,cmpLabel){
+  const s=[];const cv=chg(a.views,b.views);
+  s.push(`نشرنا <b>${fmt(a.n)}</b> منشوراً${a.ns?` و<b>${fmt(a.ns)}</b> ستوري`:''}، وحققت المنشورات <b>${fmt(a.views)}</b> مشاهدة${b.views?` (${cv>=0?'ارتفاع':'انخفاض'} <b>${f1(Math.abs(cv))}%</b> ${cmpLabel})`:''}.`);
+  s.push(`مجموع التفاعل <b>${fmt(a.eng)}</b>، ونسبة التفاعل <b>${a.rate.toFixed(2)}%</b>${b.views?` مقابل ${b.rate.toFixed(2)}% ${cmpLabel}`:''}.`);
+  s.push(`انرسلت وانشاركت المنشورات <b>${fmt(a.shares)}</b> مرة${b.shares?` (${chgTxt(chg(a.shares,b.shares))} ${cmpLabel})`:''}.`);
+  if(a.topViews[0])s.push(`أعلى منشور مشاهدةً: «${esc(title(a.topViews[0]))}» بـ <b>${fmt(a.topViews[0].views)}</b> مشاهدة.`);
+  if(a.topShares[0])s.push(`أكثر منشور انرسل: «${esc(title(a.topShares[0]))}» بـ <b>${fmt(a.topShares[0].shares)}</b> إرسال ومشاركة.`);
+  if(a.ns)s.push(`الستوري: <b>${fmt(a.sViews)}</b> مشاهدة بمتوسط <b>${fmt(a.sAvg)}</b> للستوري الواحد.`);
+  if(a.fol)s.push(`المتابعون: من <b>${fmt(a.fol.start)}</b> إلى <b>${fmt(a.fol.end)}</b> (${a.fol.diff>=0?'+':''}${fmt(a.fol.diff)}).`);
+  return s;
+}
+function recs(a,b){
+  const r=[];
+  const ty=[...a.types].sort((x,y)=>y.avgViews-x.avgViews);
+  if(ty.length>1&&ty[0].avgViews>ty[ty.length-1].avgViews*1.2)r.push(`<b>${TY[ty[0].t]}</b> يجيب أعلى متوسط مشاهدات (${fmt(ty[0].avgViews)} للمنشور) مقابل ${fmt(ty[ty.length-1].avgViews)} لـ${TY[ty[ty.length-1].t]}؛ يُنصح بزيادة حصته.`);
+  const ts=[...a.types].sort((x,y)=>y.avgShares-x.avgShares);
+  if(ts[0]&&ts[0].avgShares>0)r.push(`أكثر نوع ينرسل ويتشارك هو <b>${TY[ts[0].t]}</b> (${f1(ts[0].avgShares)} إرسال للمنشور)؛ المحتوى القابل للإرسال يوسّع الوصول لجمهور جديد.`);
+  if(a.bestDay>=0)r.push(`أفضل يوم للنشر في هذه الفترة: <b>${DAY[a.bestDay]}</b>${a.bestHour>=0?`، وأفضل وقت بين الساعة <b>${a.bestHour*3}:00</b> و<b>${a.bestHour*3+3}:00</b>`:''}.`);
+  if(b.n&&a.n<b.n*0.8)r.push(`عدد المنشورات أقل من الفترة السابقة (${a.n} مقابل ${b.n}) — انتظام النشر يساعد على ثبات الوصول.`);
+  if(a.ns&&a.sExitRate>25)r.push(`نسبة الخروج من الستوري مرتفعة (${f1(a.sExitRate)}% من المشاهدات): جرّب ستوري أقصر وأول ثانية أقوى.`);
+  if(b.views&&a.views<b.views*0.9)r.push('المشاهدات انخفضت عن الفترة السابقة: راجع أفضل 5 منشورات في الفترة السابقة وكرّر أسلوبها.');
+  if(!r.length)r.push('الأداء مستقر؛ استمر على نفس وتيرة النشر وراقب أكثر المنشورات إرسالاً.');
+  return r;
+}
+const title=p=>{const t=(p.caption||'').replace(/\s+/g,' ').trim();return t?(t.length>70?t.slice(0,70)+'…':t):(p.type==='story'?'ستوري':'منشور بدون نص')};
+
+function chartSVG(a,b,la,lb){
+  const W=700,H=230,pl=48,pb=26,pt=10;const n=Math.max(a.series.length,b?b.series.length:0);
+  const mx=Math.max(1,...a.series,...(b?b.series:[]));const step=(W-pl-8)/n;const bw=Math.max(2,step*(b?0.38:0.7));
+  let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Almarai,sans-serif" font-size="10" direction="ltr">`;
+  for(let i=0;i<=4;i++){const y=pt+(H-pt-pb)*(1-i/4);s+=`<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" stroke="#ece6f2"/><text x="${pl-6}" y="${y+3}" text-anchor="end" fill="#656263">${short(mx*i/4)}</text>`}
+  const every=Math.ceil(n/16);
+  for(let i=0;i<n;i++){const x=pl+i*step+(step-(b?bw*2+2:bw))/2;
+    if(b){const v=b.series[i]||0;const h=(H-pt-pb)*v/mx;s+=`<rect x="${x}" y="${H-pb-h}" width="${bw}" height="${h}" rx="1.5" fill="#A184BB"/>`}
+    const v=a.series[i]||0;const h=(H-pt-pb)*v/mx;s+=`<rect x="${b?x+bw+2:x}" y="${H-pb-h}" width="${bw}" height="${h}" rx="1.5" fill="#31006F"/>`;
+    if(i%every===0)s+=`<text x="${pl+i*step+step/2}" y="${H-8}" text-anchor="middle" fill="#656263">${esc(a.labels[i]||'')}</text>`}
+  return s+'</svg>';
+}
+const short=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+'K':String(Math.round(n));
+
+let DATA=null;
+function render(){
+  const posts=DATA.posts;const fol=DATA.followers||[];
+  if(!B)B=prevOf(A);
+  const la=label(A),lb=label(B);const cmpLabel=explicitCmp?'مقارنة بـ'+lb:'عن الفترة السابقة';
+  const a=stats(posts,A,fol),b=stats(posts,B,fol);
+  const platNames=plats.map(k=>PL[k].n).join(' و');
+  const today=new Date();
+  const head=pg=>`<div class="ph"><span><b>مدينة الشارقة للخدمات الإنسانية</b> · تقرير منصات التواصل الاجتماعي</span><span>${esc(explicitCmp?la+' مقابل '+lb:la)}</span></div>`;
+  const foot=n=>`<div class="pf"><span>أُعد بواسطة «راصد» · ${dstr(today)}</span><span class="h">@schsuae</span><span>صفحة ${n}</span></div>`;
+  const colA=explicitCmp?la:la,colB=explicitCmp?lb:'الفترة السابقة ('+lb+')';
+  const K=[['عدد المنشورات','n'],['المشاهدات','views'],['الوصول (مجموع المنشورات)','reach'],['الإعجابات','likes'],['التعليقات','comments'],['الإرسال والمشاركة','shares'],['الحفظ','saves'],['مجموع التفاعل','eng'],['متوسط المشاهدات للمنشور','avgViews'],['متوسط الإرسال للمنشور','avgShares']];
+  const kpiCard=(l,k,isPct)=>{const c=chg(a[k],b[k]);return`<div class="kpi"><div class="l">${l}</div><div class="v">${isPct?a[k].toFixed(2)+'%':fmt(a[k])}</div><div class="c ${chgCls(c)}"><bdi dir="ltr">${chgTxt(c)}</bdi> <span class="eq">${explicitCmp?'مقابل '+esc(lb):'عن السابقة'}</span></div></div>`};
+  const pages=[];let pn=0;
+  // 1 cover + summary
+  pages.push(`<section class="page cover"><div class="mark"></div><div class="org">مدينة الشارقة للخدمات الإنسانية</div>
+    <div class="kind">${KIND[kind]||'تقرير'}${explicitCmp?' · مقارنة':''}</div>
+    <h1>تقرير أداء منصات التواصل الاجتماعي</h1>
+    <div class="per">${esc(explicitCmp?la+' مقابل '+lb:la)}</div>
+    <div class="meta">المنصات: ${esc(platNames)}<br>الفترة: ${dstr(A.s)} – ${dstr(A.e)}${explicitCmp?`<br>فترة المقارنة: ${dstr(B.s)} – ${dstr(B.e)}`:''}<br>تاريخ الإصدار: ${dstr(today)}</div>
+    <h3 style="margin-top:14mm">الملخص التنفيذي</h3>
+    <div class="sum"><ul>${insights(a,b,cmpLabel).map(x=>`<li>${x}</li>`).join('')}</ul></div>
+    ${foot(++pn)}</section>`);
+  // 2 KPIs + table + chart
+  pages.push(`<section class="page">${head()}<h2>المؤشرات الرئيسية</h2>
+    <div class="kpis">${kpiCard('المشاهدات','views')}${kpiCard('الإرسال والمشاركة','shares')}${kpiCard('نسبة التفاعل','rate',true)}</div>
+    <table><thead><tr><th>المؤشر</th><th class="n">${esc(colA)}</th><th class="n">${esc(colB)}</th><th class="n">التغيّر</th></tr></thead><tbody>
+    ${K.map(([l,k])=>{const c=chg(a[k],b[k]);return`<tr><td>${l}</td><td class="n">${fmt(a[k])}</td><td class="n">${fmt(b[k])}</td><td class="n ${chgCls(c)}">${chgTxt(c)}</td></tr>`}).join('')}
+    <tr><td>نسبة التفاعل</td><td class="n">${a.rate.toFixed(2)}%</td><td class="n">${b.rate.toFixed(2)}%</td><td class="n ${chgCls(a.rate-b.rate)}"><span dir="rtl"><bdi dir="ltr">${Math.abs(a.rate-b.rate)<0.005?'0.00':(a.rate-b.rate>0?'+':'')+(a.rate-b.rate).toFixed(2)}</bdi> نقطة</span></td></tr>
+    ${a.fol||b.fol?`<tr><td>صافي المتابعين الجدد</td><td class="n">${a.fol?fmt(a.fol.diff):'—'}</td><td class="n">${b.fol?fmt(b.fol.diff):'—'}</td><td class="n"></td></tr>`:''}
+    </tbody></table>
+    <h3>حسب المنصة</h3>
+    <table><thead><tr><th>المنصة</th><th class="n">المنشورات</th><th class="n">المشاهدات</th><th class="n">الإعجابات</th><th class="n">التعليقات</th><th class="n">الإرسال</th><th class="n">التفاعل</th></tr></thead><tbody>
+    ${a.plat.map(p=>`<tr><td>${PL[p.k].n}${explicitCmp?' — '+esc(la):''}</td><td class="n">${fmt(p.n)}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p.likes)}</td><td class="n">${fmt(p.comments)}</td><td class="n">${fmt(p.shares)}</td><td class="n">${p.rate.toFixed(2)}%</td></tr>`).join('')}
+    ${explicitCmp?b.plat.map(p=>`<tr><td>${PL[p.k].n} — ${esc(lb)}</td><td class="n">${fmt(p.n)}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p.likes)}</td><td class="n">${fmt(p.comments)}</td><td class="n">${fmt(p.shares)}</td><td class="n">${p.rate.toFixed(2)}%</td></tr>`).join(''):''}
+    </tbody></table>
+    ${foot(++pn)}</section>`);
+  // 3 platforms + types + timing
+  pages.push(`<section class="page">${head()}<h2>المشاهدات عبر الفترة</h2>
+    <div class="leg"><span><i style="background:#31006F"></i>${esc(la)}</span><span><i style="background:#A184BB"></i>${esc(lb)}</span></div>
+    <div class="chart">${chartSVG(a,b)}</div>
+    <p class="note">التقسيم ${a.unit==='day'?'يومي':a.unit==='week'?'أسبوعي':'شهري'} حسب تاريخ نشر المنشور.</p>
+    <h3>حسب نوع المحتوى</h3>
+    <table><thead><tr><th>النوع</th><th class="n">العدد</th><th class="n">متوسط المشاهدات</th><th class="n">متوسط الإرسال</th><th class="n">نسبة التفاعل</th></tr></thead><tbody>
+    ${a.types.map(t=>`<tr><td>${TY[t.t]}</td><td class="n">${fmt(t.n)}</td><td class="n">${fmt(t.avgViews)}</td><td class="n">${f1(t.avgShares)}</td><td class="n">${t.rate.toFixed(2)}%</td></tr>`).join('')||'<tr><td colspan="5">لا توجد منشورات.</td></tr>'}
+    </tbody></table>
+    <h3>أفضل توقيت</h3>
+    <p>${a.bestDay>=0?`أعلى متوسط مشاهدات كان يوم <b>${DAY[a.bestDay]}</b>${a.bestHour>=0?`، وفي الفترة من الساعة <b>${a.bestHour*3}:00</b> إلى <b>${a.bestHour*3+3}:00</b>`:''}.`:'البيانات غير كافية لتحديد أفضل توقيت.'}</p>
+    ${foot(++pn)}</section>`);
+  // 4 top posts
+  const tbl=(rows,col,key)=>`<table><thead><tr><th>#</th><th>المنشور</th><th>المنصة</th><th class="n">التاريخ</th><th class="n">المشاهدات</th><th class="n">${col}</th></tr></thead><tbody>${rows.map((p,i)=>`<tr><td class="n">${i+1}</td><td class="t">${esc(title(p))}<span class="tag">${TY[p.type]||''}</span></td><td>${PL[p.platform].n}</td><td class="n">${dstr(p.dt)}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p[key])}</td></tr>`).join('')||'<tr><td colspan="6">لا توجد بيانات.</td></tr>'}</tbody></table>`;
+  pages.push(`<section class="page">${head()}<h2>أفضل المنشورات — ${esc(la)}</h2>
+    <h3>الأعلى مشاهدة</h3>${tbl(a.topViews,'الإرسال','shares')}
+    <h3>الأكثر إرسالاً ومشاركة</h3>${tbl(a.topShares,'الإرسال','shares')}
+    ${explicitCmp?`<h3>الأعلى مشاهدة — ${esc(lb)}</h3>${tbl(b.topViews,'الإرسال','shares')}`:''}
+    ${foot(++pn)}</section>`);
+  // 5 stories
+  if(a.ns||b.ns){
+    const SK=[['عدد الستوري','ns'],['المشاهدات','sViews'],['متوسط المشاهدات للستوري','sAvg'],['الوصول','sReach'],['الردود','sReplies'],['الإرسال','sShares'],['زيارات الحساب','sVisits'],['متابعين جدد من الستوري','sFollows'],['ضغط للتالي','sFwd'],['رجوع للسابق','sBack'],['خروج','sExit'],['سحب للحساب التالي','sSwipe']];
+    pages.push(`<section class="page">${head()}<h2>الستوري</h2>
+      <table><thead><tr><th>المؤشر</th><th class="n">${esc(colA)}</th><th class="n">${esc(colB)}</th><th class="n">التغيّر</th></tr></thead><tbody>
+      ${SK.map(([l,k])=>{const c=chg(a[k],b[k]);return`<tr><td>${l}</td><td class="n">${fmt(a[k])}</td><td class="n">${fmt(b[k])}</td><td class="n ${chgCls(c)}">${b[k]?chgTxt(c):'—'}</td></tr>`}).join('')}
+      <tr><td>نسبة الخروج (خروج + سحب ÷ المشاهدات)</td><td class="n">${f1(a.sExitRate)}%</td><td class="n">${f1(b.sExitRate)}%</td><td class="n"></td></tr>
+      </tbody></table>
+      <h3>أعلى الستوري مشاهدة</h3>
+      <table><thead><tr><th>#</th><th class="n">التاريخ والوقت</th><th class="n">المشاهدات</th><th class="n">الردود</th><th class="n">الإرسال</th><th class="n">خروج</th></tr></thead><tbody>
+      ${a.topStories.map((p,i)=>`<tr><td class="n">${i+1}</td><td class="n">${dstr(p.dt)} ${String(p.dt.getHours()).padStart(2,'0')}:${String(p.dt.getMinutes()).padStart(2,'0')}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p.comments)}</td><td class="n">${fmt(p.shares)}</td><td class="n">${fmt(p.x&&p.x.nav?p.x.nav.tap_exit:0)}</td></tr>`).join('')||'<tr><td colspan="6">لا يوجد ستوري في هذه الفترة.</td></tr>'}
+      </tbody></table>
+      <p class="note">أرقام الستوري تُسجَّل تلقائياً كل نصف ساعة أثناء ظهوره (24 ساعة)، لأن ميتا لا تتيح الستوري بعد انتهائه.</p>
+      ${foot(++pn)}</section>`);
+  }
+  // 6 recommendations + notes
+  pages.push(`<section class="page">${head()}<h2>التوصيات</h2>
+    <ol class="recs">${recs(a,b).map(x=>`<li>${x}</li>`).join('')}</ol>
+    <h3>ملاحظات عن البيانات</h3>
+    <ul class="note">
+      <li>المصدر: واجهات ميتا الرسمية لحسابات المدينة المربوطة في «راصد»، حتى تاريخ إصدار التقرير.</li>
+      <li>أرقام كل فترة تخص المنشورات المنشورة خلالها، بأدائها الكامل حتى تاريخ التقرير؛ لذلك قد تزيد أرقام الفترة الأحدث لاحقاً.</li>
+      <li>«الوصول» هنا مجموع وصول المنشورات، وقد يتكرر فيه نفس الشخص بين منشور وآخر.</li>
+      <li>«الإرسال والمشاركة» في إنستقرام = عدد مرات إرسال المنشور أو مشاركته، وفي فيسبوك = عدد المشاركات.</li>
+    </ul>
+    ${foot(++pn)}</section>`);
+  $('pages').innerHTML=pages.join('');
+  fit();
+  window.REPORT={a,b,la,lb,colA,colB,K,plats,platNames,cmp:explicitCmp,ins:insights(a,b,cmpLabel),recs:recs(a,b)};
+  document.title=`تقرير ${explicitCmp?la+' مقابل '+lb:la}`;
+}
+function fit(){const w=Math.min(1,(innerWidth-16)/794);document.querySelectorAll('.page').forEach(p=>p.style.zoom=w)}
+addEventListener('resize',fit);
+
+$('pdfBtn').addEventListener('click',()=>{document.querySelectorAll('.page').forEach(p=>p.style.zoom=1);setTimeout(()=>{window.print();setTimeout(fit,500)},50)});
+$('pptBtn').addEventListener('click',async()=>{
+  if(!window.REPORT)return;$('barMsg').textContent='جاري تجهيز ملف الباوربوينت…';
+  try{
+    if(!window.PptxGenJS)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';s.onload=ok;s.onerror=()=>no(new Error('ما قدرت أحمّل أداة الباوربوينت'));document.head.appendChild(s)});
+    const R=window.REPORT,a=R.a,b=R.b;const x=new PptxGenJS();x.layout='LAYOUT_WIDE';x.rtlMode=true;
+    const F='Arial',PU='31006F',TE='3B9C9E',MU='656263';
+    const T=(s,t,o)=>s.addText(t,Object.assign({fontFace:F,rtlMode:true,align:'right',color:'1D1A24'},o));
+    const strip=s=>{s.addShape(x.ShapeType.rect,{x:13.13,y:0,w:0.2,h:7.5,fill:{color:PU}});T(s,'مدينة الشارقة للخدمات الإنسانية · @schsuae',{x:0.4,y:7.0,w:12.5,h:0.35,fontSize:10,color:MU,align:'center'})};
+    const plain=t=>String(t).replace(/<[^>]+>/g,'');
+    const rtlRow=r=>[...r].reverse();
+    const tbl=(s,head,rows,y,widths)=>{const H=rtlRow(head).map(h=>({text:h,options:{bold:true,color:'FFFFFF',fill:{color:PU},align:'right'}}));
+      s.addTable([H,...rows.map(r=>rtlRow(r).map(c=>({text:String(c),options:{align:'right'}})))],{x:0.5,y,w:12.3,colW:widths?rtlRow(widths):undefined,fontFace:F,fontSize:14,border:{type:'solid',pt:0.5,color:'E3DCEA'},rtlMode:true,autoPage:false})};
+    let s=x.addSlide();s.background={color:PU};
+    T(s,'مدينة الشارقة للخدمات الإنسانية',{x:0.6,y:0.6,w:12,h:0.5,fontSize:18,color:'D6C9E2'});
+    T(s,'تقرير أداء منصات التواصل الاجتماعي',{x:0.6,y:2.2,w:12,h:1.2,fontSize:40,bold:true,color:'FFFFFF'});
+    T(s,(R.cmp?R.la+' مقابل '+R.lb:R.la),{x:0.6,y:3.5,w:12,h:0.7,fontSize:26,color:'7FD3D4'});
+    T(s,'المنصات: '+R.platNames+'   ·   '+(document.querySelector('.cover .kind')||{}).textContent,{x:0.6,y:4.4,w:12,h:0.5,fontSize:16,color:'E4DBEC'});
+    s=x.addSlide();strip(s);T(s,'الملخص التنفيذي',{x:0.5,y:0.35,w:12.3,h:0.7,fontSize:30,bold:true,color:PU});
+    T(s,R.ins.map(t=>({text:plain(t),options:{bullet:true,breakLine:true}})),{x:0.5,y:1.3,w:12.3,h:5.4,fontSize:18,valign:'top',paraSpaceAfter:8});
+    s=x.addSlide();strip(s);T(s,'المؤشرات الرئيسية',{x:0.5,y:0.35,w:12.3,h:0.7,fontSize:30,bold:true,color:PU});
+    tbl(s,['المؤشر',R.colA,R.colB,'التغيّر'],[...R.K.map(([l,k])=>[l,fmt(a[k]),fmt(b[k]),chgTxt(chg(a[k],b[k]))]),['نسبة التفاعل',a.rate.toFixed(2)+'%',b.rate.toFixed(2)+'%',(a.rate-b.rate>=0?'+':'')+(a.rate-b.rate).toFixed(2)+' نقطة']],1.2,[4.3,2.8,2.8,2.4]);
+    s=x.addSlide();strip(s);T(s,'المشاهدات عبر الفترة',{x:0.5,y:0.35,w:12.3,h:0.7,fontSize:30,bold:true,color:PU});
+    const n=Math.max(a.series.length,b.series.length);const lab=a.labels.slice(0,n);while(lab.length<n)lab.push('');
+    s.addChart(x.charts.BAR,[{name:R.la,labels:lab,values:Array.from({length:n},(_,i)=>a.series[i]||0)},{name:R.lb,labels:lab,values:Array.from({length:n},(_,i)=>b.series[i]||0)}],{x:0.5,y:1.2,w:12.3,h:5.6,barDir:'col',chartColors:[PU,'A184BB'],showLegend:true,legendPos:'t',legendFontFace:F,catAxisLabelFontFace:F,valAxisLabelFontFace:F,catAxisLabelFontSize:10,valAxisLabelFontSize:10,valGridLine:{color:'ECE6F2',size:0.5}});
+    s=x.addSlide();strip(s);T(s,'حسب المنصة ونوع المحتوى',{x:0.5,y:0.35,w:12.3,h:0.7,fontSize:30,bold:true,color:PU});
+    tbl(s,['المنصة','المنشورات','المشاهدات','الإعجابات','التعليقات','الإرسال','التفاعل'],a.plat.map(p=>[PL[p.k].n,fmt(p.n),fmt(p.views),fmt(p.likes),fmt(p.comments),fmt(p.shares),p.rate.toFixed(2)+'%']),1.2);
+    tbl(s,['النوع','العدد','متوسط المشاهدات','متوسط الإرسال','نسبة التفاعل'],a.types.map(t=>[TY[t.t],fmt(t.n),fmt(t.avgViews),f1(t.avgShares),t.rate.toFixed(2)+'%']),3.6);
+    s=x.addSlide();strip(s);T(s,'أفضل المنشورات — '+R.la,{x:0.5,y:0.35,w:12.3,h:0.7,fontSize:30,bold:true,color:PU});
+    T(s,'الأعلى مشاهدة',{x:0.5,y:1.05,w:12.3,h:0.4,fontSize:16,bold:true,color:TE});
+    tbl(s,['المنشور','المنصة','التاريخ','المشاهدات','الإرسال'],a.topViews.map(p=>[title(p),PL[p.platform].n,dstr(p.dt),fmt(p.views),fmt(p.shares)]),1.5,[6.3,1.5,1.6,1.5,1.4]);
+    T(s,'الأكثر إرسالاً',{x:0.5,y:4.1,w:12.3,h:0.4,fontSize:16,bold:true,color:TE});
+    tbl(s,['المنشور','المنصة','التاريخ','المشاهدات','الإرسال'],a.topShares.map(p=>[title(p),PL[p.platform].n,dstr(p.dt),fmt(p.views),fmt(p.shares)]),4.55,[6.3,1.5,1.6,1.5,1.4]);
+    if(a.ns||b.ns){s=x.addSlide();strip(s);T(s,'الستوري',{x:0.5,y:0.35,w:12.3,h:0.7,fontSize:30,bold:true,color:PU});
+      tbl(s,['المؤشر',R.colA,R.colB],[['عدد الستوري',fmt(a.ns),fmt(b.ns)],['المشاهدات',fmt(a.sViews),fmt(b.sViews)],['متوسط المشاهدات',fmt(a.sAvg),fmt(b.sAvg)],['الردود',fmt(a.sReplies),fmt(b.sReplies)],['الإرسال',fmt(a.sShares),fmt(b.sShares)],['زيارات الحساب',fmt(a.sVisits),fmt(b.sVisits)],['خروج',fmt(a.sExit),fmt(b.sExit)],['نسبة الخروج',f1(a.sExitRate)+'%',f1(b.sExitRate)+'%']],1.2,[5.3,3.5,3.5])}
+    s=x.addSlide();strip(s);T(s,'التوصيات',{x:0.5,y:0.35,w:12.3,h:0.7,fontSize:30,bold:true,color:PU});
+    T(s,R.recs.map(t=>({text:plain(t),options:{bullet:{type:'number'},breakLine:true}})),{x:0.5,y:1.3,w:12.3,h:5.4,fontSize:18,valign:'top',paraSpaceAfter:10});
+    await x.writeFile({fileName:document.title.replace(/[\\/:*?"<>|]/g,'-')+'.pptx'});
+    $('barMsg').textContent='تم تجهيز الملف.';
+  }catch(e){$('barMsg').textContent='صار خطأ: '+e.message}
+});
+
+(async()=>{
+  if(!A){$('pages').innerHTML='<div class="msgbox">ما فيه فترة محددة. ارجع واختر التقرير من قسم «التقارير».</div>';return}
+  try{const r=await fetch('/api/data',{credentials:'same-origin'});if(!r.ok)throw new Error(r.status===401?'auth':'HTTP '+r.status);DATA=await r.json()}
+  catch(e){$('pages').innerHTML=`<div class="msgbox">${e.message==='auth'?'لازم تسجّل دخول في «راصد» أول.':'ما قدرت أجيب البيانات: '+esc(e.message)}</div>`;return}
+  DATA.posts=DATA.posts.filter(p=>plats.includes(p.platform)).map(p=>Object.assign(p,{dt:new Date(p.created_at*1000),views:p.views||p.reach||0,reach:p.reach||0,likes:p.likes||0,comments:p.comments||0,shares:p.shares||0,saves:p.saves||0,x:(()=>{try{return JSON.parse(p.extra||'null')}catch(e){return null}})()}));
+  const accP={};for(const ac of DATA.accounts||[])accP[ac.id]=ac.platform;
+  DATA.followers=(DATA.followers||[]).map(f=>({platform:accP[f.account_id],t:f.t,n:f.n})).filter(f=>plats.includes(f.platform)).sort((x,y)=>x.t-y.t);
+  render();
+})();
+}
+</script>
+</body>
+</html>
