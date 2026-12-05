@@ -4,7 +4,8 @@
 
 const G = 'https://graph.facebook.com/v23.0';
 const META_SCOPES = 'pages_show_list,pages_read_engagement,pages_read_user_content,read_insights,instagram_basic,instagram_manage_insights,business_management';
-const BUDGET = 42; // subrequests per invocation (free plan limit is 50)
+const BUDGET = 24; // web requests per invocation; D1 calls are batched so the total stays far under the free-plan limit of 50
+const INS_PER_STEP = 12; // posts whose insights are fetched per step (keeps each call light on the free plan's CPU limit)
 
 const json = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...h } });
 const now = () => Math.floor(Date.now() / 1000);
@@ -47,18 +48,22 @@ async function gget(c, url) {
 }
 const igType = m => m.media_product_type === 'REELS' || m.media_type === 'VIDEO' ? 'video' : m.media_type === 'CAROUSEL_ALBUM' ? 'album' : 'photo';
 
-async function upsertPost(env, p) {
-  await env.DB.prepare(`INSERT INTO posts(id,account_id,platform,type,caption,permalink,created_at,views,reach,likes,comments,shares,saves,insights_done,updated_at)
+function upsertStmt(env, p) {
+  return env.DB.prepare(`INSERT INTO posts(id,account_id,platform,type,caption,permalink,created_at,views,reach,likes,comments,shares,saves,insights_done,updated_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET caption=excluded.caption,
     likes=excluded.likes, comments=excluded.comments,
     shares=MAX(posts.shares,excluded.shares), views=MAX(posts.views,excluded.views), updated_at=excluded.updated_at`)
     .bind(p.id, p.account_id, p.platform, p.type, (p.caption || '').slice(0, 300), p.permalink || '', p.created_at,
-      p.views || 0, p.reach || 0, p.likes || 0, p.comments || 0, p.shares || 0, p.saves || 0, p.insights_done || 0, now()).run();
+      p.views || 0, p.reach || 0, p.likes || 0, p.comments || 0, p.shares || 0, p.saves || 0, p.insights_done || 0, now());
 }
+// Run many writes as ONE database call.
+async function runBatch(env, stmts) { if (stmts.length) await env.DB.batch(stmts); }
+// Run async jobs a few at a time.
+async function inGroups(items, n, fn) { for (let i = 0; i < items.length; i += n) await Promise.all(items.slice(i, i + n).map(fn)); }
 
 // Instagram media insights: try the full set, fall back to a smaller one.
 async function igInsights(c, id, token) {
-  for (const m of ['views,reach,saved,shares', 'reach,saved', 'reach']) {
+  for (const m of ['views,reach,saved,shares', 'reach']) {
     try {
       const d = await gget(c, `${G}/${id}/insights?metric=${m}&access_token=${token}`);
       const o = {}; for (const x of d.data || []) o[x.name] = (x.values && x.values[0] && x.values[0].value) || (x.total_value && x.total_value.value) || 0;
@@ -70,87 +75,93 @@ async function igInsights(c, id, token) {
 
 // One step of archive sync for one account (list page + insights for posts missing them).
 async function syncAccount(env, c, a) {
-  if (a.platform === 'ig') {
+  const writes = [];
+  try {
     if (!a.archive_done) {
-      const url = a.cursor || `${G}/${a.id}/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count&limit=50&access_token=${a.token}`;
-      const d = await gget(c, url);
-      for (const m of d.data || []) await upsertPost(env, { id: m.id, account_id: a.id, platform: 'ig', type: igType(m), caption: m.caption, permalink: m.permalink, created_at: Math.floor(Date.parse(m.timestamp) / 1000), likes: m.like_count, comments: m.comments_count });
-      const next = d.paging && d.paging.next;
-      await env.DB.prepare('UPDATE accounts SET cursor=?, archive_done=? WHERE id=?').bind(next || null, next ? 0 : 1, a.id).run();
-    }
-    const { results } = await env.DB.prepare('SELECT id FROM posts WHERE account_id=? AND insights_done=0 ORDER BY created_at DESC LIMIT 30').bind(a.id).all();
-    for (const r of results) {
-      if (c.used >= BUDGET) break;
-      const i = await igInsights(c, r.id, a.token);
-      await env.DB.prepare('UPDATE posts SET views=MAX(views,?),reach=?,saves=?,shares=MAX(shares,?),insights_done=1 WHERE id=?').bind(i ? i.views : 0, i ? i.reach : 0, i ? i.saves : 0, i ? i.shares : 0, r.id).run();
-    }
-  } else if (a.platform === 'fb') {
-    if (!a.archive_done) {
-      const url = a.cursor || `${G}/${a.id}/published_posts?fields=id,message,created_time,permalink_url,status_type,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)&limit=50&access_token=${a.token}`;
-      const d = await gget(c, url);
-      for (const p of d.data || []) {
-        const st = p.status_type || ''; const type = /video/.test(st) ? 'video' : /photo/.test(st) ? 'photo' : /album/.test(st) ? 'album' : 'text';
-        await upsertPost(env, { id: p.id, account_id: a.id, platform: 'fb', type, caption: p.message, permalink: p.permalink_url, created_at: Math.floor(Date.parse(p.created_time) / 1000), likes: p.reactions && p.reactions.summary ? p.reactions.summary.total_count : 0, comments: p.comments && p.comments.summary ? p.comments.summary.total_count : 0, shares: p.shares ? p.shares.count : 0 });
+      let rows = [], next = null;
+      if (a.platform === 'ig') {
+        const d = await gget(c, a.cursor || `${G}/${a.id}/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count&limit=50&access_token=${a.token}`);
+        rows = (d.data || []).map(m => ({ id: m.id, account_id: a.id, platform: 'ig', type: igType(m), caption: m.caption, permalink: m.permalink, created_at: Math.floor(Date.parse(m.timestamp) / 1000), likes: m.like_count, comments: m.comments_count }));
+        next = d.paging && d.paging.next;
+      } else if (a.platform === 'fb') {
+        const d = await gget(c, a.cursor || `${G}/${a.id}/published_posts?fields=id,message,created_time,permalink_url,status_type,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)&limit=50&access_token=${a.token}`);
+        rows = (d.data || []).map(p => { const st = p.status_type || ''; return { id: p.id, account_id: a.id, platform: 'fb', type: /video/.test(st) ? 'video' : /photo/.test(st) ? 'photo' : /album/.test(st) ? 'album' : 'text', caption: p.message, permalink: p.permalink_url, created_at: Math.floor(Date.parse(p.created_time) / 1000), likes: p.reactions && p.reactions.summary ? p.reactions.summary.total_count : 0, comments: p.comments && p.comments.summary ? p.comments.summary.total_count : 0, shares: p.shares ? p.shares.count : 0 }; });
+        next = d.paging && d.paging.next;
       }
-      const next = d.paging && d.paging.next;
-      await env.DB.prepare('UPDATE accounts SET cursor=?, archive_done=? WHERE id=?').bind(next || null, next ? 0 : 1, a.id).run();
+      for (const r of rows) writes.push(upsertStmt(env, r));
+      writes.push(env.DB.prepare('UPDATE accounts SET cursor=?, archive_done=? WHERE id=?').bind(next || null, next ? 0 : 1, a.id));
+      await runBatch(env, writes.splice(0));
     }
-    const { results } = await env.DB.prepare('SELECT id FROM posts WHERE account_id=? AND insights_done=0 ORDER BY created_at DESC LIMIT 30').bind(a.id).all();
-    for (const r of results) {
-      if (c.used >= BUDGET) break;
-      let views = 0, reach = 0;
-      for (const m of ['post_media_view,post_impressions_unique', 'post_impressions,post_impressions_unique', 'post_impressions_unique']) {
-        try {
-          const d = await gget(c, `${G}/${r.id}/insights?metric=${m}&access_token=${a.token}`);
-          for (const x of d.data || []) { const v = (x.values && x.values[0] && x.values[0].value) || 0; if (x.name === 'post_impressions_unique') reach = v; else views = Math.max(views, v); }
-          break;
-        } catch (e) { if (e.message === 'budget') throw e; }
+    const room = Math.min(INS_PER_STEP, BUDGET - c.used);
+    if (room <= 0) return;
+    const { results } = await env.DB.prepare('SELECT id FROM posts WHERE account_id=? AND insights_done=0 ORDER BY created_at DESC LIMIT ?').bind(a.id, room).all();
+    await inGroups(results, 4, async r => {
+      if (c.used >= BUDGET) return;
+      if (a.platform === 'ig') {
+        const i = await igInsights(c, r.id, a.token);
+        writes.push(env.DB.prepare('UPDATE posts SET views=MAX(views,?),reach=?,saves=?,shares=MAX(shares,?),insights_done=1 WHERE id=?').bind(i ? i.views : 0, i ? i.reach : 0, i ? i.saves : 0, i ? i.shares : 0, r.id));
+      } else {
+        let views = 0, reach = 0;
+        for (const m of ['post_media_view,post_impressions_unique', 'post_impressions_unique']) {
+          try {
+            const d = await gget(c, `${G}/${r.id}/insights?metric=${m}&access_token=${a.token}`);
+            for (const x of d.data || []) { const v = (x.values && x.values[0] && x.values[0].value) || 0; if (x.name === 'post_impressions_unique') reach = v; else views = Math.max(views, v); }
+            break;
+          } catch (e) { if (e.message === 'budget') throw e; }
+        }
+        writes.push(env.DB.prepare('UPDATE posts SET views=MAX(views,?),reach=?,insights_done=1 WHERE id=?').bind(views || reach, reach, r.id));
       }
-      await env.DB.prepare('UPDATE posts SET views=MAX(views,?),reach=?,insights_done=1 WHERE id=?').bind(views || reach, reach, r.id).run();
-    }
+    }).catch(e => { if (e.message !== 'budget') throw e; });
+  } finally {
+    await runBatch(env, writes); // keep whatever was fetched, even if the step stopped early
   }
 }
 
-async function syncStep(env) {
-  const c = ctx(); const out = { errors: [] };
-  const { results: accts } = await env.DB.prepare("SELECT * FROM accounts WHERE meta IS NULL OR meta NOT LIKE 'err:%'").all();
+async function syncStep(env, c = ctx()) {
+  const out = { errors: [] };
+  const { results: accts } = await env.DB.prepare('SELECT * FROM accounts').all();
+  const errStmts = [];
   for (const a of accts) {
+    if (a.meta && a.meta.startsWith('err:')) continue;
     if (c.used >= BUDGET) break;
     try { await syncAccount(env, c, a); } catch (e) {
       if (e.message === 'budget') continue;
-      if (e.graph) await env.DB.prepare('UPDATE accounts SET meta=? WHERE id=?').bind('err:' + e.message.slice(0, 300), a.id).run();
+      if (e.graph) { a.meta = 'err:' + e.message.slice(0, 300); errStmts.push(env.DB.prepare('UPDATE accounts SET meta=? WHERE id=?').bind(a.meta, a.id)); }
       else (out.temp = out.temp || []).push(a.platform + ': ' + e.message);
     }
   }
-  const { results: bad } = await env.DB.prepare("SELECT platform, meta FROM accounts WHERE meta LIKE 'err:%'").all();
-  out.errors = bad.map(b => ({ platform: b.platform, msg: b.meta.slice(4) }));
-  const pend = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM accounts WHERE archive_done=0 AND (meta IS NULL OR meta NOT LIKE 'err:%')) a,
-    (SELECT COUNT(*) FROM posts p JOIN accounts x ON x.id=p.account_id WHERE p.insights_done=0 AND (x.meta IS NULL OR x.meta NOT LIKE 'err:%')) p, (SELECT COUNT(*) FROM posts) t`).first();
-  out.pendingPages = pend.a; out.pendingInsights = pend.p; out.total = pend.t; out.done = !pend.a && !pend.p;
+  await runBatch(env, errStmts);
+  out.errors = accts.filter(a => a.meta && a.meta.startsWith('err:')).map(b => ({ platform: b.platform, msg: b.meta.slice(4) }));
+  const ok = accts.filter(a => !(a.meta && a.meta.startsWith('err:')));
+  const pend = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM posts WHERE insights_done=0 AND account_id IN (SELECT id FROM accounts WHERE meta IS NULL OR meta NOT LIKE 'err:%')) p, (SELECT COUNT(*) FROM posts) t`).first();
+  out.pendingPages = ok.filter(a => !a.archive_done).length; out.pendingInsights = pend.p; out.total = pend.t; out.done = !out.pendingPages && !pend.p;
   return out;
 }
 
-// Hourly: snapshot posts from the last 7 days.
-async function snapshot(env) {
-  const c = ctx(); const t = Math.floor(now() / 3600) * 3600;
+// Hourly: snapshot recent posts (last 7 days).
+async function snapshot(env, c) {
+  const t = Math.floor(now() / 3600) * 3600; const writes = [];
   const { results } = await env.DB.prepare(`SELECT p.id,p.platform,a.token FROM posts p JOIN accounts a ON a.id=p.account_id
-    WHERE p.created_at > ? ORDER BY p.created_at DESC LIMIT 18`).bind(now() - 7 * 86400).all();
-  for (const p of results) {
-    try {
-      let v = {};
-      if (p.platform === 'ig') {
-        const d = await gget(c, `${G}/${p.id}?fields=like_count,comments_count&access_token=${p.token}`);
-        const i = await igInsights(c, p.id, p.token) || {};
-        v = { views: i.views || i.reach || 0, likes: d.like_count || 0, comments: d.comments_count || 0, shares: i.shares || 0, saves: i.saves || 0 };
-      } else if (p.platform === 'fb') {
-        const d = await gget(c, `${G}/${p.id}?fields=shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)&access_token=${p.token}`);
-        v = { views: 0, likes: d.reactions ? d.reactions.summary.total_count : 0, comments: d.comments ? d.comments.summary.total_count : 0, shares: d.shares ? d.shares.count : 0, saves: 0 };
-        try { const ins = await gget(c, `${G}/${p.id}/insights?metric=post_impressions_unique&access_token=${p.token}`); v.views = (ins.data[0] && ins.data[0].values[0].value) || 0; } catch (e) { if (e.message === 'budget') throw e; }
-      }
-      await env.DB.prepare('INSERT OR REPLACE INTO snapshots(post_id,t,views,likes,comments,shares,saves) VALUES(?,?,?,?,?,?,?)').bind(p.id, t, v.views, v.likes, v.comments, v.shares, v.saves).run();
-      await env.DB.prepare('UPDATE posts SET views=MAX(views,?),likes=?,comments=?,shares=MAX(shares,?),saves=MAX(saves,?),updated_at=? WHERE id=?').bind(v.views, v.likes, v.comments, v.shares, v.saves, now(), p.id).run();
-    } catch (e) { if (e.message === 'budget') break; }
-  }
+    WHERE p.created_at > ? AND (a.meta IS NULL OR a.meta NOT LIKE 'err:%') ORDER BY p.created_at DESC LIMIT 8`).bind(now() - 7 * 86400).all();
+  try {
+    await inGroups(results, 4, async p => {
+      try {
+        let v = {};
+        if (p.platform === 'ig') {
+          const d = await gget(c, `${G}/${p.id}?fields=like_count,comments_count&access_token=${p.token}`);
+          const i = await igInsights(c, p.id, p.token) || {};
+          v = { views: i.views || i.reach || 0, likes: d.like_count || 0, comments: d.comments_count || 0, shares: i.shares || 0, saves: i.saves || 0 };
+        } else {
+          const d = await gget(c, `${G}/${p.id}?fields=shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)&access_token=${p.token}`);
+          v = { views: 0, likes: d.reactions ? d.reactions.summary.total_count : 0, comments: d.comments ? d.comments.summary.total_count : 0, shares: d.shares ? d.shares.count : 0, saves: 0 };
+          try { const ins = await gget(c, `${G}/${p.id}/insights?metric=post_impressions_unique&access_token=${p.token}`); v.views = (ins.data[0] && ins.data[0].values[0].value) || 0; } catch (e) { if (e.message === 'budget') throw e; }
+        }
+        writes.push(env.DB.prepare('INSERT OR REPLACE INTO snapshots(post_id,t,views,likes,comments,shares,saves) VALUES(?,?,?,?,?,?,?)').bind(p.id, t, v.views, v.likes, v.comments, v.shares, v.saves));
+        writes.push(env.DB.prepare('UPDATE posts SET views=MAX(views,?),likes=?,comments=?,shares=MAX(shares,?),saves=MAX(saves,?),updated_at=? WHERE id=?').bind(v.views, v.likes, v.comments, v.shares, v.saves, now(), p.id));
+      } catch (e) { if (e.message === 'budget') throw e; }
+    });
+  } catch (e) { if (e.message !== 'budget') throw e; }
+  finally { await runBatch(env, writes); }
 }
 
 // ---- Meta login ----
@@ -241,6 +252,6 @@ export default {
     } catch (e) { return json({ error: String(e.message || e) }, 500); }
   },
   async scheduled(ev, env, ctxw) {
-    ctxw.waitUntil((async () => { await snapshot(env); await syncStep(env); })());
+    ctxw.waitUntil((async () => { const c = ctx(); await snapshot(env, c); await syncStep(env, c); })());
   }
 };
