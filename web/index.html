@@ -204,6 +204,7 @@ code{background:var(--zone);padding:2px 6px;border-radius:6px;font-size:14px;dir
     <p class="mut">من لوحة برنامج Rased في ميتا: App settings ثم Basic.</p>
     <label for="mId">رقم البرنامج App ID</label><input id="mId" inputmode="numeric" autocomplete="off">
     <label for="mSec">الرمز السري App Secret</label><input id="mSec" type="password" autocomplete="off" placeholder="">
+    <label for="mCfg">رقم الإعداد Configuration ID <small class="mut">(اختياري، إذا طلبته ميتا)</small></label><input id="mCfg" inputmode="numeric" autocomplete="off">
     <button type="button" class="btn" id="saveMeta">حفظ</button>
     <p class="mut" style="margin-top:14px">رابط الرجوع اللي تحطه في إعدادات تسجيل الدخول في ميتا:</p>
     <p><code id="cbUrl"></code> <button type="button" id="copyCb">نسخ</button></p></section>
@@ -294,8 +295,8 @@ function overview(){
   const ch=(a,b)=>b?((a-b)/b*100):0;
   $('ovTitle').textContent=name()+': '+short(sum(cur,p=>p.views))+' مشاهدة في '+MON[ms[11].getMonth()];
   $('ovSub').textContent='آخر تحديث: '+NOW.toLocaleString('en-GB',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'})+' — '+fmt(ps.length)+' منشور في الأرشيف';
-  const k=[['المتابعون',fol,2.4],['المشاهدات هذا الشهر',sum(cur,p=>p.views),ch(sum(cur,p=>p.views),sum(prev,p=>p.views))],['منشورات هذا الشهر',cur.length,ch(cur.length,prev.length)],['نسبة التفاعل',sum(cur,p=>p.eng)/Math.max(1,sum(cur,p=>p.views))*100,ch(sum(cur,p=>p.eng)/Math.max(1,sum(cur,p=>p.views)),sum(prev,p=>p.eng)/Math.max(1,sum(prev,p=>p.views)))]];
-  $('ovKpis').innerHTML=k.map(([l,v,c],i)=>`<div class="kpi"><span class="mut">${l}</span><b>${i===3?v.toFixed(2)+'%':short(v)}</b><span class="ch ${c>=0?'up':'dn'}">${pct(c)} عن الشهر الماضي</span></div>`).join('');
+  const k=[['المتابعون',fol,LIVEMODE?null:2.4],['المشاهدات هذا الشهر',sum(cur,p=>p.views),ch(sum(cur,p=>p.views),sum(prev,p=>p.views))],['منشورات هذا الشهر',cur.length,ch(cur.length,prev.length)],['نسبة التفاعل',sum(cur,p=>p.eng)/Math.max(1,sum(cur,p=>p.views))*100,ch(sum(cur,p=>p.eng)/Math.max(1,sum(cur,p=>p.views)),sum(prev,p=>p.eng)/Math.max(1,sum(prev,p=>p.views)))]];
+  $('ovKpis').innerHTML=k.map(([l,v,c],i)=>`<div class="kpi"><span class="mut">${l}</span><b>${i===3?v.toFixed(2)+'%':short(v)}</b>${c===null?'<span class="ch"> </span>':`<span class="ch ${c>=0?'up':'dn'}">${pct(c)} عن الشهر الماضي</span>`}</div>`).join('');
   const series=ks.map(k=>({c:P[k].c,n:P[k].n,v:ms.map(m=>sum(POSTS.filter(p=>p.k===k&&inMonth(p,m)),p=>p.views))}));
   drawLines($('ovFig'),series,ms.map(m=>MON[m.getMonth()].slice(0,3)+(m.getMonth()===0?' '+m.getFullYear():'')));
   $('ovLeg').innerHTML=series.length>1?series.map(s=>`<span><i class="dot" style="background:${s.c}"></i>${s.n}</span>`).join(''):'';
@@ -401,7 +402,7 @@ function loadReal(d){
 }
 async function settings(){
   if(!LIVEMODE){$('accList').innerHTML='<p class="mut">الإعدادات تشتغل في النسخة المرفوعة على الخادم بس.</p>';return}
-  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback}catch(e){}
+  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mCfg').value=s.meta_config_id||'';$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback}catch(e){}
   const a=SET.accounts||[];
   $('accList').innerHTML=a.length?a.map(x=>`<div class="acc"><i class="dot" style="background:${P[x.platform]?P[x.platform].c:'#888'}"></i><span>${esc(x.name||'')} <small class="mut">${esc(x.handle||'')} · ${P[x.platform]?P[x.platform].n:x.platform} · ${fmt(x.followers||0)} متابع${x.archive_done?'':' · الأرشيف قيد السحب'}</small></span><button type="button" data-del="${esc(x.id)}">حذف</button></div>`).join(''):'<p class="mut">ما فيه حسابات للحين.</p>';
 }
@@ -413,7 +414,7 @@ async function boot(){
   await reload();
 }
 $('gateForm').addEventListener('submit',async e=>{e.preventDefault();$('gateMsg').textContent='';try{await jf($('gateForm').dataset.first?'/api/setup':'/api/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});GATE=false;$('pw').value='';await reload()}catch(err){$('gateMsg').textContent=err.message==='wrong'?'كلمة السر غلط.':err.message==='short'?'كلمة السر لازم 8 حروف أو أكثر.':'صار خطأ: '+err.message}});
-$('saveMeta').addEventListener('click',async()=>{try{await jf('/api/settings',{method:'POST',body:JSON.stringify({meta_app_id:$('mId').value,meta_app_secret:$('mSec').value})});$('mSec').value='';$('setMsg').innerHTML='<div class="msg ok">انحفظت المفاتيح.</div>';settings()}catch(e){$('setMsg').innerHTML=`<div class="msg err">${esc(e.message)}</div>`}});
+$('saveMeta').addEventListener('click',async()=>{try{await jf('/api/settings',{method:'POST',body:JSON.stringify({meta_app_id:$('mId').value,meta_app_secret:$('mSec').value,meta_config_id:$('mCfg').value})});$('mSec').value='';$('setMsg').innerHTML='<div class="msg ok">انحفظت المفاتيح.</div>';settings()}catch(e){$('setMsg').innerHTML=`<div class="msg err">${esc(e.message)}</div>`}});
 $('copyCb').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('cbUrl').textContent);$('copyCb').textContent='تم النسخ'}catch(e){}});
 $('logout').addEventListener('click',async()=>{try{await jf('/api/logout')}catch(e){}location.reload()});
 $('syncBtn').addEventListener('click',async()=>{const b=$('syncBtn');b.disabled=true;let errs=[];try{for(let i=0;i<200;i++){const r=await jf('/api/sync',{method:'POST'});errs=r.errors||[];$('syncMsg').textContent=`جاري السحب… ${fmt(r.total)} منشور، باقي ${fmt(r.pendingInsights)} منشور تنحسب أرقامه.`;if(r.done||errs.length)break}

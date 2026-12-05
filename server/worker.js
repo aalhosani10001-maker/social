@@ -152,7 +152,9 @@ async function metaStart(req, env) {
   if (!appId) return new Response('أدخل رقم برنامج ميتا في الإعدادات أولاً', { status: 400 });
   const state = rand(16); await setS(env, 'meta_state', state);
   const redirect = new URL('/auth/meta/callback', req.url).toString();
-  return Response.redirect(`https://www.facebook.com/v23.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirect)}&state=${state}&scope=${META_SCOPES}`, 302);
+  const cfg = await getS(env, 'meta_config_id');
+  const perm = cfg ? `config_id=${cfg}` : `scope=${META_SCOPES}`;
+  return Response.redirect(`https://www.facebook.com/v23.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirect)}&state=${state}&${perm}`, 302);
 }
 async function metaCallback(req, env) {
   const u = new URL(req.url);
@@ -203,11 +205,12 @@ async function api(req, env, path) {
   }
   if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'rased=; Path=/; Max-Age=0' });
   if (!(await authed(req, env))) return json({ error: 'auth' }, 401);
-  if (path === '/api/settings' && method === 'GET') return json({ meta_app_id: await getS(env, 'meta_app_id') || '', meta_secret_set: !!(await getS(env, 'meta_app_secret')), callback: new URL('/auth/meta/callback', req.url).toString() });
+  if (path === '/api/settings' && method === 'GET') return json({ meta_app_id: await getS(env, 'meta_app_id') || '', meta_config_id: await getS(env, 'meta_config_id') || '', meta_secret_set: !!(await getS(env, 'meta_app_secret')), callback: new URL('/auth/meta/callback', req.url).toString() });
   if (path === '/api/settings' && method === 'POST') {
     const b = await req.json();
     if (b.meta_app_id) await setS(env, 'meta_app_id', String(b.meta_app_id).trim());
     if (b.meta_app_secret) await setS(env, 'meta_app_secret', String(b.meta_app_secret).trim());
+    if (typeof b.meta_config_id === 'string') await setS(env, 'meta_config_id', b.meta_config_id.trim());
     return json({ ok: true });
   }
   if (path === '/api/data') return json(await dataDump(env));
