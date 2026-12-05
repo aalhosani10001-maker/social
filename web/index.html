@@ -2,8 +2,15 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>راصد</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#1240e0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="راصد">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -30,7 +37,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
 <body>
 
 <style>
-.top{background:var(--acc);color:#fff;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px max(4vw,14px)}
+.top{background:var(--acc);color:#fff;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:calc(12px + env(safe-area-inset-top)) max(4vw,14px,env(safe-area-inset-right)) 12px max(4vw,14px,env(safe-area-inset-left))}
 .logo{font-size:26px;font-weight:700;display:flex;align-items:center;gap:10px}
 .logo svg{width:34px;height:34px}
 .top .sp{flex:1}
@@ -436,6 +443,7 @@ $('dlgList').addEventListener('click',e=>{const b=e.target.closest('[data-p]');i
 $('addBtn').addEventListener('click',()=>{$('dlgMsg').textContent='';try{$('dlg').showModal()}catch(err){$('dlg').setAttribute('open','')}});
 $('dlgClose').addEventListener('click',()=>{try{$('dlg').close()}catch(err){$('dlg').removeAttribute('open')}});
 window.addEventListener('hashchange',show);
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js')}catch(e){}
 boot();
 }
 </script>
