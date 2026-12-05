@@ -117,7 +117,18 @@ async function syncAccount(env, c, a) {
   }
 }
 
+// Indexes that keep reads small (applied once by the worker, in case the deploy step could not).
+async function migrate(env) {
+  if (await getS(env, 'schema_v') === '3') return;
+  await env.DB.batch([
+    env.DB.prepare('DROP INDEX IF EXISTS idx_posts_pending'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_posts_pend ON posts(account_id, created_at) WHERE insights_done=0'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_posts_time ON posts(created_at)'),
+    env.DB.prepare("INSERT INTO settings(k,v) VALUES('schema_v','3') ON CONFLICT(k) DO UPDATE SET v='3'")]);
+}
+
 async function syncStep(env, c = ctx()) {
+  await migrate(env);
   const out = { errors: [] };
   const { results: accts } = await env.DB.prepare('SELECT * FROM accounts').all();
   const errStmts = [];
@@ -133,8 +144,10 @@ async function syncStep(env, c = ctx()) {
   await runBatch(env, errStmts);
   out.errors = accts.filter(a => a.meta && a.meta.startsWith('err:')).map(b => ({ platform: b.platform, msg: b.meta.slice(4) }));
   const ok = accts.filter(a => !(a.meta && a.meta.startsWith('err:')));
-  const pend = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM posts WHERE insights_done=0 AND account_id IN (SELECT id FROM accounts WHERE meta IS NULL OR meta NOT LIKE 'err:%')) p, (SELECT COUNT(*) FROM posts) t`).first();
-  out.pendingPages = ok.filter(a => !a.archive_done).length; out.pendingInsights = pend.p; out.total = pend.t; out.done = !out.pendingPages && !pend.p;
+  // Count only pending posts (small, via the partial index); the full total is counted once at the end.
+  const pend = await env.DB.prepare(`SELECT COUNT(*) p FROM posts WHERE insights_done=0 AND account_id IN (SELECT id FROM accounts WHERE meta IS NULL OR meta NOT LIKE 'err:%')`).first();
+  out.pendingPages = ok.filter(a => !a.archive_done).length; out.pendingInsights = pend.p; out.done = !out.pendingPages && !pend.p;
+  if (out.done) out.total = (await env.DB.prepare('SELECT COUNT(*) t FROM posts').first()).t;
   return out;
 }
 

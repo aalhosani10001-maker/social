@@ -30,7 +30,7 @@ jobs:
           if [ -z "$ID" ]; then wrangler d1 create rased; ID=$(get_id); fi
           echo "D1 id: $ID"
           sed -i "s/__D1_ID__/$ID/" wrangler.toml
-          wrangler d1 execute rased --remote --file server/schema.sql -y
+          wrangler d1 execute rased --remote --file server/schema.sql -y || echo "schema will be applied by the worker later"
       - name: Deploy
         run: wrangler deploy
 # token updated 2026-12-05

@@ -16,4 +16,6 @@ CREATE TABLE IF NOT EXISTS snapshots (
   post_id TEXT NOT NULL, t INTEGER NOT NULL, views INTEGER, likes INTEGER,
   comments INTEGER, shares INTEGER, saves INTEGER, PRIMARY KEY (post_id, t)
 );
-CREATE INDEX IF NOT EXISTS idx_posts_pending ON posts(account_id, insights_done, created_at);
+DROP INDEX IF EXISTS idx_posts_pending;
+CREATE INDEX IF NOT EXISTS idx_posts_pend ON posts(account_id, created_at) WHERE insights_done=0;
+CREATE INDEX IF NOT EXISTS idx_posts_time ON posts(created_at);
