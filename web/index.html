@@ -113,7 +113,7 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
   <div class="filters">
     <select id="fYear" aria-label="السنة"></select>
     <select id="fType" aria-label="نوع المنشور"></select>
-    <select id="fSort" aria-label="الترتيب"><option value="views">الترتيب: المشاهدات</option><option value="eng">الترتيب: التفاعل</option><option value="rate">الترتيب: نسبة التفاعل</option></select>
+    <select id="fSort" aria-label="الترتيب"><option value="views">الترتيب: المشاهدات</option><option value="eng">الترتيب: التفاعل</option><option value="sh">الترتيب: المشاركات والإرسال</option><option value="com">الترتيب: التعليقات</option><option value="likes">الترتيب: الإعجابات</option><option value="rate">الترتيب: نسبة التفاعل</option></select>
   </div>
   <div class="insights" id="arIns"></div>
   <div class="grid2">
@@ -121,7 +121,7 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
     <section class="panel"><h3>أفضل وقت للنشر</h3><p class="mut" style="margin-top:-6px">متوسط المشاهدات حسب اليوم والساعة. الأغمق أفضل.</p><div class="heat" id="arHeat"></div></section>
   </div>
   <section class="panel" style="margin-top:16px"><h3 id="arTblT">أفضل المنشورات</h3>
-    <div class="scroll"><table class="stack"><thead><tr><th>المنشور</th><th>المنصة</th><th>التاريخ</th><th>المشاهدات</th><th>التفاعل</th><th>نسبة التفاعل</th></tr></thead><tbody id="arRows"></tbody></table></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>المنشور</th><th>المنصة</th><th>التاريخ</th><th>المشاهدات</th><th>الإعجابات</th><th>التعليقات</th><th>المشاركات والإرسال</th><th>نسبة التفاعل</th></tr></thead><tbody id="arRows"></tbody></table></div>
     <button type="button" id="arMore" style="margin-top:12px">عرض المزيد</button>
   </section>
 </main>
@@ -350,10 +350,11 @@ function archive(){
   if(vid.length&&oth.length){const r=(sum(vid,p=>p.views)/vid.length)/(sum(oth,p=>p.views)/oth.length);ins.push(['الفيديو مقابل غيره',`الفيديو يجيب ${r.toFixed(1)} ضعف المشاهدات`])}
   $('arIns').innerHTML=ins.map(([l,v])=>`<div class="ins"><span class="mut">${l}</span><b>${esc(v)}</b></div>`).join('');
   const sto=ps.filter(p=>p.t==='story');if(sto.length){$('arIns').insertAdjacentHTML('beforeend',`<div class="ins"><span class="mut">متوسط مشاهدات الستوري</span><b>${esc(short(sum(sto,p=>p.views)/sto.length))}</b></div>`)}
-  const rows=[...ps].sort((a,b)=>b[st.sort]-a[st.sort]).slice(0,st.more);AR=rows;
-  $('arRows').innerHTML=rows.map((p,i)=>`<tr><td><button type="button" class="lnk" data-i="${i}">${esc(p.title)}</button> <span class="tag">${TYPES[p.t]}</span></td><td><i class="dot" style="display:inline-block;background:${P[p.k].c}"></i> ${P[p.k].n}</td><td class="n">${p.dt.toLocaleDateString('en-GB')}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p.eng)}</td><td class="n">${p.rate.toFixed(2)}%</td></tr>`).join('')||'<tr><td colspan="6">ما فيه منشورات بهذي الفلاتر.</td></tr>';
+  const topSh=[...ps].sort((a,b)=>(b.sh||0)-(a.sh||0))[0];if(topSh&&topSh.sh)$('arIns').insertAdjacentHTML('beforeend',`<div class="ins"><span class="mut">الأكثر مشاركة وإرسالاً</span><b>${esc(topSh.title)} — ${esc(short(topSh.sh))}</b></div>`);
+  const rows=[...ps].sort((a,b)=>(b[st.sort]||0)-(a[st.sort]||0)).slice(0,st.more);AR=rows;
+  $('arRows').innerHTML=rows.map((p,i)=>`<tr><td><button type="button" class="lnk" data-i="${i}">${esc(p.title)}</button> <span class="tag">${TYPES[p.t]}</span></td><td><i class="dot" style="display:inline-block;background:${P[p.k].c}"></i> ${P[p.k].n}</td><td class="n">${p.dt.toLocaleDateString('en-GB')}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p.likes||0)}</td><td class="n">${fmt(p.com||0)}</td><td class="n">${fmt(p.sh||0)}</td><td class="n">${p.rate.toFixed(2)}%</td></tr>`).join('')||'<tr><td colspan="8">ما فيه منشورات بهذي الفلاتر.</td></tr>';
   $('arMore').hidden=st.more>=ps.length;
-  $('arTblT').textContent='أفضل المنشورات حسب '+{views:'المشاهدات',eng:'التفاعل',rate:'نسبة التفاعل'}[st.sort];
+  $('arTblT').textContent='أفضل المنشورات حسب '+{views:'المشاهدات',eng:'التفاعل',rate:'نسبة التفاعل',sh:'المشاركات والإرسال',com:'التعليقات',likes:'الإعجابات'}[st.sort];
 }
 
 function avgCurve(k,t,hrs){/* معدل نمو المنشورات القديمة من نفس النوع (تقدير من الأرقام النهائية) */
@@ -468,8 +469,8 @@ async function loadCm(more){const box=$('pdCm');if(!more)box.innerHTML='<p class
     PDNEXT=r.next;$('pdMore').hidden=!r.next}catch(e){box.innerHTML=`<p class="msg err">صار خطأ: ${esc(e.message)}</p>`}}
 function openPost(p){PD=p;PDNEXT=null;$('pdT').textContent=p.title;$('pdSub').textContent=`${P[p.k].n} · ${TYPES[p.t]} · ${when(p.dt.getTime()/1000)}`;
   const x=p.x||{},n=x.nav||{};
-  $('pdKv').innerHTML=p.t==='story'?[kv('المشاهدات',p.views),kv('الوصول',p.reach||0),kv('الردود',p.com||0),kv('المشاركات',p.sh||0),kv('مجموع التفاعل',x.interactions||0),kv('زيارات الحساب',x.profile_visits||0),kv('متابعين جدد',x.follows||0),kv('ضغط للتالي',n.tap_forward||0),kv('رجوع للسابق',n.tap_back||0),kv('خروج',n.tap_exit||0),kv('سحب للحساب التالي',n.swipe_forward||0)].join('')
-    :[kv('المشاهدات',p.views),kv('الوصول',p.reach||'—'),kv('الإعجابات',p.likes||0),kv('التعليقات',p.com||0),kv('المشاركات',p.sh||0),kv('الحفظ',p.sav||0),kv('نسبة التفاعل',p.rate.toFixed(2)+'%')].join('');
+  $('pdKv').innerHTML=p.t==='story'?[kv('المشاهدات',p.views),kv('الوصول',p.reach||0),kv('الردود',p.com||0),kv('المشاركات والإرسال',p.sh||0),kv('مجموع التفاعل',x.interactions||0),kv('زيارات الحساب',x.profile_visits||0),kv('متابعين جدد',x.follows||0),kv('ضغط للتالي',n.tap_forward||0),kv('رجوع للسابق',n.tap_back||0),kv('خروج',n.tap_exit||0),kv('سحب للحساب التالي',n.swipe_forward||0)].join('')
+    :[kv('المشاهدات',p.views),kv('الوصول',p.reach||'—'),kv('الإعجابات',p.likes||0),kv('التعليقات',p.com||0),kv('المشاركات والإرسال',p.sh||0),kv('الحفظ',p.sav||0),kv('نسبة التفاعل',p.rate.toFixed(2)+'%')].join('');
   $('pdLink').innerHTML=p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">افتح المنشور في ${P[p.k].n}</a>`:'';
   const isS=p.t==='story';$('pdCmT').hidden=isS;$('pdCm').innerHTML=isS?'<p class="mut">الستوري ما عليه تعليقات؛ الردود توصل رسائل خاصة، وعددها فوق.'+(x.at?' آخر تحديث للأرقام: '+when(x.at)+'.':'')+'</p>':'';
   try{$('pdlg').showModal()}catch(e){$('pdlg').setAttribute('open','')}if(!isS)loadCm(false)}
