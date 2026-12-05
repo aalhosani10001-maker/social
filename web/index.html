@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>راصد</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: هادئ ودقيق، مثل مكتب رسوم بيانية في صحيفة كبيرة
+   IDEA: سجلّ رصد — أرشيف مفهرس من جهة، وشاشة رصد حي من جهة
+   PICTURE: الرسم الرئيسي في كل شاشة هو منحنى أو خريطة حرارية تملأ مكانها
+   COLOUR and TYPE: أزرق كوبالت للشريط والمؤشرات، أبيض، أسود، مناطق زرقاء فاتحة؛ خط بلكس العربي
+   LAYOUT: شريط علوي ضيق، تبويبات الحسابات، ثم لوحات متجاورة على خط أساس واحد */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#eef1fb);--mut:light-dark(#5a6275,#9aa3ba);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#dde3f3,#232b45);--acc:#1240e0;--acc2:light-dark(#1240e0,#6f8dff);--up:light-dark(#0f7a4a,#4fd49a);--dn:light-dark(#c2271d,#ff7a70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,14px)}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;direction:ltr}
+.scroll{overflow-x:auto}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.15;margin:0 0 6px;text-wrap:balance}
+h3{font-size:17px;margin:0 0 10px}
+.mut{color:var(--mut);font-size:14px}
+button,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--acc);color:#fff;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px max(4vw,14px)}
+.logo{font-size:26px;font-weight:700;display:flex;align-items:center;gap:10px}
+.logo svg{width:34px;height:34px}
+.top .sp{flex:1}
+.top button{background:#fff;color:var(--acc);border:0;font-weight:700}
+.demo{background:var(--zone);color:var(--mut);font-size:13px;padding:6px max(4vw,14px)}
+.accts{display:flex;gap:8px;overflow-x:auto;padding:14px max(4vw,14px) 0}
+.accts button{flex:none;display:flex;align-items:center;gap:8px}
+.accts button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:14px max(4vw,14px) 0;overflow-x:auto}
+.tabs a{flex:none;padding:12px 14px;color:var(--mut);text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
+.tabs a[aria-current=page]{color:var(--ink);border-color:var(--acc2)}
+</style>
+<header class="top">
+  <div class="logo"><svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="17" cy="17" r="8" fill="none" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M17 17 L29 9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="17" cy="17" r="2.6" fill="#fff"/></svg>راصد</div>
+  <span>تحليل حسابات التواصل الاجتماعي</span>
+  <span class="sp"></span>
+  <button id="addBtn" type="button">+ إضافة حساب</button>
+</header>
+<div class="demo">نسخة تجريبية: كل الأرقام والمنشورات هنا بيانات وهمية للتجربة، حتى نربط الحسابات الحقيقية.</div>
+<nav class="accts" id="accts" aria-label="الحسابات"></nav>
+<nav class="tabs" aria-label="الأقسام">
+  <a href="#overview" data-v="overview">نظرة عامة</a>
+  <a href="#archive" data-v="archive">الأرشيف</a>
+  <a href="#live" data-v="live">الرصد المباشر</a>
+  <a href="#report" data-v="report">التقرير الشهري</a>
+</nav>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin:16px 0}
+.kpi{background:var(--zone);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font-size:clamp(24px,3.4vw,34px);line-height:1.1;margin:4px 0;font-variant-numeric:tabular-nums}
+.ch{font-size:14px;font-weight:500;white-space:nowrap}.ch.up{color:var(--up)}.ch.dn{color:var(--dn)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{border:1px solid var(--line);border-radius:14px;padding:16px}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:7em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--acc2)}
+.bar span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mut);margin-top:8px}
+.legend span{display:flex;align-items:center;gap:6px}
+</style>
+<main id="v-overview" class="band" hidden>
+  <h2 id="ovTitle"></h2>
+  <p class="mut" id="ovSub"></p>
+  <div class="kpis" id="ovKpis"></div>
+  <div class="grid2">
+    <section class="panel"><h3>المشاهدات شهرياً — آخر 12 شهراً</h3><div class="fig" id="ovFig"><svg></svg></div><div class="legend" id="ovLeg"></div></section>
+    <section class="panel"><h3>متوسط التفاعل لكل منشور</h3><div class="bars" id="ovBars"></div><p class="mut" style="margin-top:14px">التفاعل = إعجابات + تعليقات + مشاركات + حفظ، مقسوماً على المشاهدات.</p></section>
+  </div>
+</main>
+
+<style>
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.insights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}
+.ins{border-inline-start:4px solid var(--acc2);background:var(--zone);padding:12px 14px;border-radius:0 10px 10px 0}
+.ins b{display:block;font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{color:var(--mut);font-weight:500;white-space:nowrap}
+td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:20px;background:var(--zone);white-space:nowrap}
+.heat{display:grid;grid-template-columns:4.5em repeat(8,minmax(0,1fr));gap:3px;font-size:13px}
+.heat div{border-radius:5px;min-height:30px;display:flex;align-items:center;justify-content:center}
+.heat .h{color:var(--mut);justify-content:flex-start}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<main id="v-archive" class="band" hidden>
+  <h2 id="arTitle"></h2>
+  <p class="mut">تحليل كل المنشورات القديمة بأرقامها النهائية: المشاهدات والتفاعل، حسب السنة والنوع والوقت.</p>
+  <div class="filters">
+    <select id="fYear" aria-label="السنة"></select>
+    <select id="fType" aria-label="نوع المنشور"></select>
+    <select id="fSort" aria-label="الترتيب"><option value="views">الترتيب: المشاهدات</option><option value="eng">الترتيب: التفاعل</option><option value="rate">الترتيب: نسبة التفاعل</option></select>
+  </div>
+  <div class="insights" id="arIns"></div>
+  <div class="grid2">
+    <section class="panel"><h3>المشاهدات حسب السنة</h3><div class="bars" id="arYears"></div><h3 style="margin-top:22px">متوسط المشاهدات حسب نوع المنشور</h3><div class="bars" id="arTypes"></div></section>
+    <section class="panel"><h3>أفضل وقت للنشر</h3><p class="mut" style="margin-top:-6px">متوسط المشاهدات حسب اليوم والساعة. الأغمق أفضل.</p><div class="heat" id="arHeat"></div></section>
+  </div>
+  <section class="panel" style="margin-top:16px"><h3 id="arTblT">أفضل المنشورات</h3>
+    <div class="scroll"><table class="stack"><thead><tr><th>المنشور</th><th>المنصة</th><th>التاريخ</th><th>المشاهدات</th><th>التفاعل</th><th>نسبة التفاعل</th></tr></thead><tbody id="arRows"></tbody></table></div>
+    <button type="button" id="arMore" style="margin-top:12px">عرض المزيد</button>
+  </section>
+</main>
+
+<style>
+.live{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px}
+@media(max-width:860px){.live{grid-template-columns:minmax(0,1fr)}.live>.panel{order:-1}}
+.plist{display:grid;gap:8px}
+.pitem{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;text-align:start;padding:10px 12px;height:auto}
+.pitem[aria-pressed=true]{border-color:var(--acc2);background:var(--zone)}
+.pitem small{display:block;color:var(--mut);font-size:13px}
+.badge{font-size:13px;font-weight:700;padding:2px 9px;border-radius:20px;white-space:nowrap}
+.badge.hot{background:var(--dn);color:#fff}.badge.ok{background:var(--zone);color:var(--up)}.badge.low{background:var(--zone);color:var(--mut)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px;margin-top:12px}
+.stats div{background:var(--zone);border-radius:10px;padding:10px 12px;font-size:14px}
+.stats b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+</style>
+<main id="v-live" class="band" hidden>
+  <h2>الرصد المباشر</h2>
+  <p class="mut">المنشورات الجديدة من يوم الربط تُسجَّل أرقامها كل ساعة، فنعرف كيف تنمو ونقارنها بمعدل منشوراتك القديمة.</p>
+  <div class="live">
+    <section class="plist" id="lvList" aria-label="المنشورات الجديدة"></section>
+    <section class="panel"><h3 id="lvT"></h3><p class="mut" id="lvSub" style="margin-top:-6px"></p><div class="fig" id="lvFig"><svg></svg></div>
+      <div class="legend"><span><i class="dot" style="background:var(--acc2)"></i>هذا المنشور</span><span><i class="dot" style="background:var(--mut)"></i>معدل منشوراتك القديمة من نفس النوع</span></div>
+      <div class="stats" id="lvStats"></div></section>
+  </div>
+</main>
+
+<style>
+.rep{max-width:860px}
+.rep p{max-width:68ch}
+.rep ol{padding-inline-start:1.3em}
+.rep li{margin-bottom:8px}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:16px 0}
+</style>
+<main id="v-report" class="band rep" hidden>
+  <div class="filters"><select id="fMonth" aria-label="الشهر"></select><button type="button" id="copyRep">نسخ نص التقرير</button><span class="mut" id="copyMsg" role="status"></span></div>
+  <h2 id="rpTitle"></h2>
+  <p id="rpLead"></p>
+  <div class="cmp" id="rpKpis"></div>
+  <h3>أفضل 3 منشورات</h3>
+  <ol id="rpTop"></ol>
+  <h3>حسب المنصة</h3>
+  <div class="bars" id="rpPlat"></div>
+  <h3 style="margin-top:20px">توصيات الشهر الجاي</h3>
+  <ol id="rpRec"></ol>
+</main>
+
+<style>
+dialog{border:0;border-radius:16px;padding:22px;max-width:min(460px,92vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(5,8,20,.55)}
+.pl{display:grid;gap:8px;margin:14px 0}
+.pl button{display:flex;align-items:center;gap:10px;justify-content:flex-start}
+</style>
+<dialog id="dlg">
+  <h3>إضافة حساب</h3>
+  <p class="mut">اختر المنصة، فتفتح صفحة الدخول الرسمية حقها. كلمة السر ما تمر على البرنامج أبداً.</p>
+  <div class="pl" id="dlgList"></div>
+  <p id="dlgMsg" role="status"></p>
+  <button type="button" id="dlgClose">إغلاق</button>
+</dialog>
+
+<script>
+{
+const P={ig:{n:'إنستقرام',c:'#d6246e',base:5200,fol:48000},x:{n:'إكس',c:'#7a7f8c',base:2600,fol:61000},fb:{n:'فيسبوك',c:'#1877f2',base:1800,fol:35000},tt:{n:'تيك توك',c:'#00a3a3',base:9000,fol:22000}};
+const KEYS=Object.keys(P);
+const TYPES={video:'فيديو',photo:'صورة',album:'ألبوم صور',text:'نص'};
+const TMUL={video:1.7,photo:.8,album:1.05,text:.45};
+const MON=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const DAY=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const TOPICS=['احتفال اليوم الوطني','أسبوع التدخل المبكر','زيارة مدرسية للمدينة','قصة نجاح متدرب','ورشة للأسر','اليوم العالمي لذوي الإعاقة','حملة الكشف المبكر','مقابلة مع أخصائي','تكريم المتطوعين','إطلاق مبادرة جديدة','يوم العلم','فعالية رمضانية','معرض الكتاب','جلسة علاج جماعية','تخريج دفعة جديدة'];
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const short=n=>n>=1e6?(n/1e6).toFixed(1)+' مليون':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+' ألف':String(Math.round(n));
+const pct=n=>'<bdi dir="ltr">'+(n>=0?'+':'')+n.toFixed(1)+'%</bdi>';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let seed=20261205;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const NOW=new Date(2026,11,5,21,0);const LINK=new Date(2026,10,26);
+
+/* بيانات وهمية: أرشيف 2023 إلى يوم الربط */
+const POSTS=[];
+for(const k of KEYS){
+  for(let d=new Date(2023,0,1);d<LINK;d.setDate(d.getDate()+1)){
+    if(rnd()>(k==='x'?.62:.45))continue;
+    const types=k==='x'?['text','text','photo','video']:k==='tt'?['video']:['video','video','photo','album'];
+    const t=types[Math.floor(rnd()*types.length)];
+    const hr=[8,10,12,14,17,19,20,21,22][Math.floor(rnd()*9)];
+    const dt=new Date(d.getFullYear(),d.getMonth(),d.getDate(),hr);
+    const age=(dt-new Date(2023,0,1))/864e5;
+    const hrM=hr>=19&&hr<=21?1.45:hr<=10?.75:1;const dM=[1,1,1.05,1.1,1.3,.8,.9][dt.getDay()];
+    const viral=rnd()<.03?4+rnd()*6:1;
+    const views=P[k].base*TMUL[t]*hrM*dM*viral*(1+age/700)*(.5+rnd());
+    const r=(.025+rnd()*.05)*(t==='video'?1:1.3);
+    const eng=views*r;
+    POSTS.push({k,t,dt,views,likes:eng*.78,com:eng*.07,sh:eng*.08,sav:eng*.07,eng,rate:r*100,title:TOPICS[Math.floor(rnd()*TOPICS.length)]});
+  }
+}
+/* بيانات وهمية: منشورات بعد الربط مع لقطة كل ساعة */
+const LIVE=[];
+for(const k of KEYS){
+  for(let i=0;i<3;i++){
+    const dt=new Date(LINK.getTime()+(1+rnd()*8.5)*864e5);dt.setMinutes(0,0,0);
+    const t=k==='x'?'text':'video';
+    const hrs=Math.min(96,Math.floor((NOW-dt)/36e5));if(hrs<3)continue;
+    const fin=P[k].base*TMUL[t]*(1.2)*(.4+rnd()*(i===0?3.2:1.4));const tau=6+rnd()*14;
+    const snaps=[];for(let h=0;h<=hrs;h++)snaps.push(fin*(1-Math.exp(-h/tau)));
+    LIVE.push({k,t,dt,snaps,title:TOPICS[Math.floor(rnd()*TOPICS.length)]});
+  }
+}
+LIVE.sort((a,b)=>b.dt-a.dt);
+
+let st={a:'all',v:'overview',year:'all',type:'all',sort:'views',more:12,live:0,month:''};
+try{const s=JSON.parse(localStorage.getItem('rased')||'{}');if(s.a)st.a=s.a}catch(e){}
+const save=()=>{try{localStorage.setItem('rased',JSON.stringify({a:st.a}))}catch(e){}};
+const sel=()=>POSTS.filter(p=>st.a==='all'||p.k===st.a);
+const $=id=>document.getElementById(id);
+const name=()=>st.a==='all'?'كل الحسابات':'حساب '+P[st.a].n;
+const sum=(a,f)=>a.reduce((s,p)=>s+f(p),0);
+
+function accts(){
+  $('accts').innerHTML=[['all','كل الحسابات','var(--acc2)'],...KEYS.map(k=>[k,P[k].n,P[k].c])].map(([k,n,c])=>`<button type="button" data-a="${k}" aria-pressed="${st.a===k}"><i class="dot" style="background:${c}"></i>${n}</button>`).join('');
+}
+function bars(el,rows,unit){const mx=Math.max(...rows.map(r=>r[1]),1);el.innerHTML=rows.map(([l,v,c,lab])=>`<div class="bar"><span>${l}</span><span><i style="width:${(v/mx*100).toFixed(1)}%;${c?'background:'+c:''}"></i></span><span>${lab||short(v)+(unit||'')}</span></div>`).join('')}
+function months(n){const a=[];for(let i=n;i>=1;i--){const d=new Date(LINK.getFullYear(),LINK.getMonth()-i+1,1);a.push(d)}return a}
+const inMonth=(p,d)=>p.dt.getFullYear()===d.getFullYear()&&p.dt.getMonth()===d.getMonth();
+
+function overview(){
+  const ps=sel();const ms=months(12);const ks=st.a==='all'?KEYS:[st.a];
+  const cur=ps.filter(p=>inMonth(p,ms[11])),prev=ps.filter(p=>inMonth(p,ms[10]));
+  const fol=sum(ks,k=>P[k].fol);
+  const ch=(a,b)=>b?((a-b)/b*100):0;
+  $('ovTitle').textContent=name()+': '+short(sum(cur,p=>p.views))+' مشاهدة في '+MON[ms[11].getMonth()];
+  $('ovSub').textContent='آخر تحديث: '+NOW.toLocaleString('en-GB',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'})+' — '+fmt(ps.length)+' منشور في الأرشيف';
+  const k=[['المتابعون',fol,2.4],['المشاهدات هذا الشهر',sum(cur,p=>p.views),ch(sum(cur,p=>p.views),sum(prev,p=>p.views))],['منشورات هذا الشهر',cur.length,ch(cur.length,prev.length)],['نسبة التفاعل',sum(cur,p=>p.eng)/Math.max(1,sum(cur,p=>p.views))*100,ch(sum(cur,p=>p.eng)/Math.max(1,sum(cur,p=>p.views)),sum(prev,p=>p.eng)/Math.max(1,sum(prev,p=>p.views)))]];
+  $('ovKpis').innerHTML=k.map(([l,v,c],i)=>`<div class="kpi"><span class="mut">${l}</span><b>${i===3?v.toFixed(2)+'%':short(v)}</b><span class="ch ${c>=0?'up':'dn'}">${pct(c)} عن الشهر الماضي</span></div>`).join('');
+  const series=ks.map(k=>({c:P[k].c,n:P[k].n,v:ms.map(m=>sum(POSTS.filter(p=>p.k===k&&inMonth(p,m)),p=>p.views))}));
+  drawLines($('ovFig'),series,ms.map(m=>MON[m.getMonth()].slice(0,3)+(m.getMonth()===0?' '+m.getFullYear():'')));
+  $('ovLeg').innerHTML=series.length>1?series.map(s=>`<span><i class="dot" style="background:${s.c}"></i>${s.n}</span>`).join(''):'';
+  bars($('ovBars'),ks.map(k=>{const a=POSTS.filter(p=>p.k===k&&p.dt>=ms[0]);const r=sum(a,p=>p.eng)/Math.max(1,sum(a,p=>p.views))*100;return[P[k].n,r,P[k].c,r.toFixed(2)+'%']}));
+}
+function drawLines(box,series,labels){
+  const s=box.querySelector('svg');
+  const draw=()=>{const W=s.clientWidth,H=s.clientHeight;if(!W)return;const pl=W<520?8:52,pr=12,pt=14,pb=30;
+    const mx=Math.max(...series.flatMap(x=>x.v),1)*1.08;const n=labels.length;
+    const X=i=>W-pr-(i/(n-1))*(W-pl-pr),Y=v=>pt+(1-v/mx)*(H-pt-pb);
+    let g='';for(let i=0;i<=4;i++){const v=mx*i/4,y=Y(v);g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="var(--line)"/>`;if(W>=520)g+=`<text x="${pl-6}" y="${y+4}" font-size="12" fill="var(--mut)" text-anchor="end">${short(v)}</text>`}
+    labels.forEach((l,i)=>{if(W<520&&i%3)return;g+=`<text x="${X(i)}" y="${H-8}" font-size="12" fill="var(--mut)" text-anchor="middle">${l}</text>`});
+    for(const se of series){const d=se.v.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');g+=`<path d="${d}" fill="none" stroke="${se.c}" stroke-width="2.5" stroke-linejoin="round"/>`;const li=se.v.length-1;g+=`<circle cx="${X(li)}" cy="${Y(se.v[li])}" r="4" fill="${se.c}"/>`}
+    s.innerHTML=g};
+  if(!box._ro){box._ro=new ResizeObserver(()=>box._draw());box._ro.observe(s)}box._draw=draw;draw();
+}
+
+function archive(){
+  let ps=sel();
+  const years=[...new Set(ps.map(p=>p.dt.getFullYear()))].sort();
+  $('fYear').innerHTML=['<option value="all">كل السنوات</option>',...years.map(y=>`<option value="${y}">${y}</option>`)].join('');$('fYear').value=st.year;
+  const types=[...new Set(ps.map(p=>p.t))];
+  $('fType').innerHTML=['<option value="all">كل الأنواع</option>',...types.map(t=>`<option value="${t}">${TYPES[t]}</option>`)].join('');if(!types.includes(st.type))st.type='all';$('fType').value=st.type;
+  bars($('arYears'),years.map(y=>[String(y),sum(ps.filter(p=>p.dt.getFullYear()===y&&(st.type==='all'||p.t===st.type)),p=>p.views)]));
+  if(st.year!=='all')ps=ps.filter(p=>p.dt.getFullYear()==st.year);
+  const byT=types.map(t=>{const a=ps.filter(p=>p.t===t);return[TYPES[t],a.length?sum(a,p=>p.views)/a.length:0]}).sort((a,b)=>b[1]-a[1]);
+  bars($('arTypes'),byT);
+  if(st.type!=='all')ps=ps.filter(p=>p.t===st.type);
+  $('arTitle').textContent=name()+': '+fmt(ps.length)+' منشور، '+short(sum(ps,p=>p.views))+' مشاهدة';
+  /* الخريطة الحرارية: الأيام × فترات الساعة */
+  const slots=[[8,10],[10,12],[12,14],[14,17],[17,19],[19,20],[20,21],[21,23]];
+  const cell=(d,s)=>{const a=ps.filter(p=>p.dt.getDay()===d&&p.dt.getHours()>=s[0]&&p.dt.getHours()<s[1]);return a.length?sum(a,p=>p.views)/a.length:0};
+  const M=DAY.map((_,d)=>slots.map(s=>cell(d,s)));const mx=Math.max(...M.flat(),1);
+  let best=[0,0,0];M.forEach((r,d)=>r.forEach((v,s)=>{if(v>best[2])best=[d,s,v]}));
+  $('arHeat').innerHTML='<div></div>'+slots.map(s=>`<div class="h" style="justify-content:center">${s[0]}</div>`).join('')+DAY.map((dn,d)=>`<div class="h">${dn}</div>`+M[d].map(v=>`<div title="${short(v)}" style="background:color-mix(in srgb,var(--acc2) ${Math.round(v/mx*100)}%,var(--zone))"></div>`).join('')).join('');
+  const top=[...ps].sort((a,b)=>b.views-a.views);const avg=ps.length?sum(ps,p=>p.views)/ps.length:0;
+  const vid=ps.filter(p=>p.t==='video'),oth=ps.filter(p=>p.t!=='video');
+  const ins=[['أفضل وقت للنشر',`${DAY[best[0]]} من الساعة ${slots[best[1]][0]} إلى ${slots[best[1]][1]}`],['متوسط المشاهدات للمنشور',short(avg)],['أقوى منشور',top[0]?`${top[0].title} — ${short(top[0].views)}`:'—']];
+  if(vid.length&&oth.length){const r=(sum(vid,p=>p.views)/vid.length)/(sum(oth,p=>p.views)/oth.length);ins.push(['الفيديو مقابل غيره',`الفيديو يجيب ${r.toFixed(1)} ضعف المشاهدات`])}
+  $('arIns').innerHTML=ins.map(([l,v])=>`<div class="ins"><span class="mut">${l}</span><b>${esc(v)}</b></div>`).join('');
+  const rows=[...ps].sort((a,b)=>b[st.sort]-a[st.sort]).slice(0,st.more);
+  $('arRows').innerHTML=rows.map(p=>`<tr><td>${esc(p.title)} <span class="tag">${TYPES[p.t]}</span></td><td><i class="dot" style="display:inline-block;background:${P[p.k].c}"></i> ${P[p.k].n}</td><td class="n">${p.dt.toLocaleDateString('en-GB')}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p.eng)}</td><td class="n">${p.rate.toFixed(2)}%</td></tr>`).join('')||'<tr><td colspan="6">ما فيه منشورات بهذي الفلاتر.</td></tr>';
+  $('arMore').hidden=st.more>=ps.length;
+  $('arTblT').textContent='أفضل المنشورات حسب '+{views:'المشاهدات',eng:'التفاعل',rate:'نسبة التفاعل'}[st.sort];
+}
+
+function avgCurve(k,t,hrs){/* معدل نمو المنشورات القديمة من نفس النوع (تقدير من الأرقام النهائية) */
+  const a=POSTS.filter(p=>p.k===k&&p.t===t);const fin=a.length?sum(a,p=>p.views)/a.length:0;const c=[];for(let h=0;h<=hrs;h++)c.push(fin*(1-Math.exp(-h/12)));return c}
+function live(){
+  const ls=LIVE.filter(p=>st.a==='all'||p.k===st.a);if(st.live>=ls.length)st.live=0;
+  if(!ls.length){$('lvList').innerHTML='<p class="mut">ما فيه منشورات جديدة من يوم الربط.</p>';return}
+  const stat=p=>{const avg=avgCurve(p.k,p.t,p.snaps.length-1);const h=Math.min(24,p.snaps.length-1);const r=p.snaps[h]/Math.max(1,avg[h]);return{avg,r}};
+  $('lvList').innerHTML=ls.map((p,i)=>{const{r}=stat(p);const b=r>1.5?['hot','ينتشر']:r>=.9?['ok','طبيعي']:['low','أقل من المعتاد'];return`<button type="button" class="pitem" data-l="${i}" aria-pressed="${i===st.live}"><i class="dot" style="background:${P[p.k].c}"></i><span>${esc(p.title)}<small>${P[p.k].n} · ${TYPES[p.t]} · ${p.dt.toLocaleDateString('en-GB')}</small></span><span class="badge ${b[0]}">${b[1]}</span></button>`}).join('');
+  const p=ls[st.live];const{avg,r}=stat(p);const n=p.snaps.length-1;
+  $('lvT').textContent=p.title;
+  $('lvSub').textContent=`${P[p.k].n} · منشور قبل ${n} ساعة · ${fmt(p.snaps[n])} مشاهدة الحين`;
+  drawLines($('lvFig'),[{c:'var(--mut)',v:avg},{c:'var(--acc2)',v:p.snaps}],p.snaps.map((_,h)=>h===0?'النشر':h%24===0?(h/24)+' يوم':h===n?'الحين':h%6===0?h+' س':''));
+  const h1=p.snaps[Math.min(1,n)],d1=p.snaps[Math.min(24,n)];
+  const stop=p.snaps.findIndex((v,i)=>i>0&&v-p.snaps[i-1]<p.snaps[n]*.003);
+  $('lvStats').innerHTML=[['أول ساعة',short(h1)],['أول 24 ساعة',short(d1)],['مقارنة بالمعدل','<bdi dir="ltr">'+(r>=1?'+':'')+((r-1)*100).toFixed(0)+'%</bdi>'],['توقف النمو تقريباً',stop>0?'بعد '+stop+' ساعة':'ما زال ينمو']].map(([l,v])=>`<div>${l}<b>${v}</b></div>`).join('');
+}
+
+function report(){
+  const ms=months(12).reverse();if(!st.month)st.month=ms[0].getTime();
+  $('fMonth').innerHTML=ms.map(m=>`<option value="${m.getTime()}">${MON[m.getMonth()]} ${m.getFullYear()}</option>`).join('');$('fMonth').value=st.month;
+  const m=new Date(+st.month),pm=new Date(m.getFullYear(),m.getMonth()-1,1);
+  const ps=sel(),cur=ps.filter(p=>inMonth(p,m)),prev=ps.filter(p=>inMonth(p,pm));
+  const v=sum(cur,p=>p.views),pv=sum(prev,p=>p.views),c=pv?(v-pv)/pv*100:0;
+  const e=sum(cur,p=>p.eng),pe=sum(prev,p=>p.eng);
+  const mn=MON[m.getMonth()]+' '+m.getFullYear();
+  $('rpTitle').textContent='تقرير '+mn+' — '+name();
+  const top=[...cur].sort((a,b)=>b.views-a.views).slice(0,3);
+  const ks=st.a==='all'?KEYS:[st.a];const pl=ks.map(k=>[P[k].n,sum(cur.filter(p=>p.k===k),p=>p.views),P[k].c]).sort((a,b)=>b[1]-a[1]);
+  const vid=cur.filter(p=>p.t==='video');const vr=cur.length?vid.length/cur.length*100:0;
+  const lead=`في ${mn} نشرنا ${cur.length} منشوراً حصلت على ${short(v)} مشاهدة، ${c>=0?'بزيادة':'بنقص'} ${Math.abs(c).toFixed(1)}% عن ${MON[pm.getMonth()]}.`+(ks.length>1&&pl[0]?` أقوى منصة كانت ${pl[0][0]}.`:'')+(top[0]?` أفضل منشور: «${top[0].title}» بـ ${short(top[0].views)} مشاهدة.`:'');
+  $('rpLead').textContent=lead;
+  $('rpKpis').innerHTML=[['المشاهدات',v,c],['التفاعل',e,pe?(e-pe)/pe*100:0],['عدد المنشورات',cur.length,prev.length?(cur.length-prev.length)/prev.length*100:0]].map(([l,x,ch])=>`<div class="kpi"><span class="mut">${l}</span><b>${short(x)}</b><span class="ch ${ch>=0?'up':'dn'}">${pct(ch)}</span></div>`).join('');
+  $('rpTop').innerHTML=top.map(p=>`<li><b>${esc(p.title)}</b> — ${P[p.k].n}، ${TYPES[p.t]}، ${p.dt.toLocaleDateString('en-GB')}: ${fmt(p.views)} مشاهدة، نسبة تفاعل ${p.rate.toFixed(2)}%</li>`).join('')||'<li>ما فيه منشورات هذا الشهر.</li>';
+  bars($('rpPlat'),pl);
+  const rec=[];
+  const eve=cur.filter(p=>p.dt.getHours()>=19&&p.dt.getHours()<=21),oth=cur.filter(p=>!(p.dt.getHours()>=19&&p.dt.getHours()<=21));
+  if(eve.length&&oth.length){const r=(sum(eve,p=>p.views)/eve.length)/(sum(oth,p=>p.views)/oth.length);if(r>1.1)rec.push(`منشورات المساء (7 إلى 10 بالليل) جابت ${r.toFixed(1)} ضعف غيرها. انقل المنشورات المهمة لهذا الوقت.`)}
+  if(vr<70&&ks.some(k=>k!=='x'))rec.push(`الفيديو كان ${vr.toFixed(0)}% بس من المنشورات، وهو الأقوى في المشاهدات. زِد نسبته.`);
+  const thu=cur.filter(p=>p.dt.getDay()===4);if(thu.length&&cur.length)rec.push(`يوم الخميس كان من أقوى الأيام. خلّ له منشوراً رئيسياً كل أسبوع.`);
+  if(c<0)rec.push('المشاهدات نزلت عن الشهر الماضي. راجع أول 3 ثوانٍ في الفيديوهات الضعيفة، وجرّب خطافاً أقوى.');
+  rec.push('مناسبات الشهر الجاي: جهّز محتواها قبلها بأسبوع، وقارن أداءها بنفس المناسبة السنة الماضية من الأرشيف.');
+  $('rpRec').innerHTML=rec.map(r=>`<li>${esc(r)}</li>`).join('');
+  st.repText=[$('rpTitle').textContent,lead,'أفضل المنشورات:',...top.map((p,i)=>`${i+1}. ${p.title} — ${P[p.k].n}: ${fmt(p.views)} مشاهدة`),'التوصيات:',...rec.map((r,i)=>`${i+1}. ${r}`)].join('\n');
+}
+
+function show(){
+  const v=(location.hash||'#overview').slice(1);st.v=['overview','archive','live','report'].includes(v)?v:'overview';
+  for(const x of ['overview','archive','live','report'])$('v-'+x).hidden=x!==st.v;
+  document.querySelectorAll('.tabs a').forEach(a=>{if(a.dataset.v===st.v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  accts();({overview,archive,live,report})[st.v]();
+}
+document.addEventListener('click',e=>{
+  const a=e.target.closest('[data-a]');if(a){st.a=a.dataset.a;st.live=0;st.more=12;save();show();return}
+  const l=e.target.closest('[data-l]');if(l){st.live=+l.dataset.l;live();return}
+});
+$('fYear').addEventListener('change',e=>{st.year=e.target.value;st.more=12;archive()});
+$('fType').addEventListener('change',e=>{st.type=e.target.value;st.more=12;archive()});
+$('fSort').addEventListener('change',e=>{st.sort=e.target.value;archive()});
+$('fMonth').addEventListener('change',e=>{st.month=e.target.value;report()});
+$('arMore').addEventListener('click',()=>{st.more+=20;archive()});
+$('copyRep').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(st.repText);$('copyMsg').textContent='تم النسخ'}catch(err){$('copyMsg').textContent='ما قدرت أنسخ، حدّد النص يدوياً'}});
+$('dlgList').innerHTML=KEYS.map(k=>`<button type="button" data-p="${k}"><i class="dot" style="background:${P[k].c}"></i>ربط حساب ${P[k].n}</button>`).join('');
+$('dlgList').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)$('dlgMsg').textContent=`ربط ${P[b.dataset.p].n} يشتغل بعد ما نسجّل البرنامج في بوابة المطورين حقها. الحين تشوف بيانات تجريبية.`});
+$('addBtn').addEventListener('click',()=>{$('dlgMsg').textContent='';try{$('dlg').showModal()}catch(err){$('dlg').setAttribute('open','')}});
+$('dlgClose').addEventListener('click',()=>{try{$('dlg').close()}catch(err){$('dlg').removeAttribute('open')}});
+window.addEventListener('hashchange',show);
+show();
+}
+</script>
+</body>
+</html>
