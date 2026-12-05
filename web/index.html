@@ -198,6 +198,7 @@ code{background:var(--zone);padding:2px 6px;border-radius:6px;font-size:14px;dir
   <section class="panel"><h3>الحسابات المربوطة</h3><div id="accList"></div>
     <div class="row" style="margin-top:12px"><a class="btn" id="connectMeta" href="/auth/meta/start" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;text-decoration:none">ربط إنستقرام وصفحة الفيسبوك</a>
     <button type="button" id="syncBtn">تحديث الأرشيف الحين</button></div>
+    <div id="permBox"></div>
     <p class="mut" id="syncMsg" role="status"></p>
     <p class="mut">تيك توك وإكس: قريباً.</p></section>
   <section class="panel"><h3>مفاتيح ميتا</h3>
@@ -402,7 +403,7 @@ function loadReal(d){
 }
 async function settings(){
   if(!LIVEMODE){$('accList').innerHTML='<p class="mut">الإعدادات تشتغل في النسخة المرفوعة على الخادم بس.</p>';return}
-  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mCfg').value=s.meta_config_id||'';$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback}catch(e){}
+  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mCfg').value=s.meta_config_id||'';$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback;const need=['pages_show_list','pages_read_engagement','pages_read_user_content','read_insights','instagram_basic','instagram_manage_insights','business_management'];const pm=s.meta_perms;const box=$('permBox');if(box){if(!pm)box.innerHTML='';else{const miss=need.filter(x=>!pm.granted.includes(x));box.innerHTML=miss.length?`<div class="msg err">في آخر ربط ما أعطت ميتا هذي الصلاحيات: <bdi dir=ltr>${miss.join(', ')}</bdi>. أضفها في إعداد الدخول في ميتا ثم أعد الربط.</div>`:'<div class="msg ok">آخر ربط: كل الصلاحيات المطلوبة موجودة ✓</div>'}}}catch(e){}
   const a=SET.accounts||[];
   $('accList').innerHTML=a.length?a.map(x=>`<div class="acc"><i class="dot" style="background:${P[x.platform]?P[x.platform].c:'#888'}"></i><span>${esc(x.name||'')} <small class="mut">${esc(x.handle||'')} · ${P[x.platform]?P[x.platform].n:x.platform} · ${fmt(x.followers||0)} متابع${x.meta&&x.meta.startsWith('err:')?' · <b style="color:var(--dn)">متوقف: ناقص صلاحية</b>':x.archive_done?' · الأرشيف مكتمل':' · الأرشيف قيد السحب'}</small></span><button type="button" data-del="${esc(x.id)}">حذف</button></div>`).join(''):'<p class="mut">ما فيه حسابات للحين.</p>';
 }
@@ -418,7 +419,7 @@ $('saveMeta').addEventListener('click',async()=>{try{await jf('/api/settings',{m
 $('copyCb').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('cbUrl').textContent);$('copyCb').textContent='تم النسخ'}catch(e){}});
 $('logout').addEventListener('click',async()=>{try{await jf('/api/logout')}catch(e){}location.reload()});
 const errTxt=e=>{const n=P[e.platform]?P[e.platform].n:e.platform;if(/pages_read_user_content/.test(e.msg))return`${n}: ناقص صلاحية قراءة منشورات الصفحة (pages_read_user_content). أضفها في ميتا وأعد الربط.`;if(/permission|OAuth|token/i.test(e.msg))return`${n}: مشكلة في الصلاحيات أو انتهت صلاحية الدخول. أعد الربط.`;return`${n}: ${e.msg}`};
-$('syncBtn').addEventListener('click',async()=>{const b=$('syncBtn');b.disabled=true;let errs=[];try{for(let i=0,fails=0;i<300;i++){let r;try{r=await jf('/api/sync',{method:'POST'});fails=0}catch(e){if(++fails>8)throw e;$('syncMsg').textContent='الخادم مشغول، أعيد المحاولة ('+fails+')…';await new Promise(z=>setTimeout(z,2500*fails));i--;continue}errs=r.errors||[];$('syncMsg').textContent=`جاري السحب… ${fmt(r.total)} منشور، باقي ${fmt(r.pendingInsights)} منشور تنحسب أرقامه. لا تسكّر الصفحة.`;if(r.done)break}
+/*perm*/$('syncBtn').addEventListener('click',async()=>{const b=$('syncBtn');b.disabled=true;let errs=[];try{for(let i=0,fails=0;i<300;i++){let r;try{r=await jf('/api/sync',{method:'POST'});fails=0}catch(e){if(++fails>8)throw e;$('syncMsg').textContent='الخادم مشغول، أعيد المحاولة ('+fails+')…';await new Promise(z=>setTimeout(z,2500*fails));i--;continue}errs=r.errors||[];$('syncMsg').textContent=`جاري السحب… ${fmt(r.total)} منشور، باقي ${fmt(r.pendingInsights)} منشور تنحسب أرقامه. لا تسكّر الصفحة.`;if(r.done)break}
   $('syncMsg').textContent=(errs.length?'خلص السحب للحسابات اللي تشتغل. ':'خلص سحب الأرشيف. ')+errs.map(errTxt).join(' | ')}catch(e){$('syncMsg').textContent='صار خطأ: '+e.message}b.disabled=false;try{loadReal(await jf('/api/data'))}catch(e){}settings()});
 $('accList').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='متأكد؟ اضغط مرة ثانية';return}try{await jf('/api/account/delete',{method:'POST',body:JSON.stringify({id:b.dataset.del})})}catch(err){}await reload()});
 function show(){

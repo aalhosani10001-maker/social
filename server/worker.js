@@ -185,6 +185,7 @@ async function metaCallback(req, env) {
   try {
     const t1 = await gget(c, `${G}/oauth/access_token?client_id=${appId}&client_secret=${secret}&redirect_uri=${encodeURIComponent(redirect)}&code=${code}`);
     const t2 = await gget(c, `${G}/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${secret}&fb_exchange_token=${t1.access_token}`);
+    try { const pr = await gget(c, `${G}/me/permissions?access_token=${t2.access_token}`); await setS(env, 'meta_perms', JSON.stringify({ t: now(), granted: (pr.data || []).filter(x => x.status === 'granted').map(x => x.permission) })); } catch (e) {}
     const pages = await gget(c, `${G}/me/accounts?fields=id,name,access_token,followers_count,fan_count,instagram_business_account{id,username,name,followers_count}&limit=50&access_token=${t2.access_token}`);
     let n = 0;
     for (const p of pages.data || []) {
@@ -223,7 +224,7 @@ async function api(req, env, path) {
   }
   if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'rased=; Path=/; Max-Age=0' });
   if (!(await authed(req, env))) return json({ error: 'auth' }, 401);
-  if (path === '/api/settings' && method === 'GET') return json({ meta_app_id: await getS(env, 'meta_app_id') || '', meta_config_id: await getS(env, 'meta_config_id') || '', meta_secret_set: !!(await getS(env, 'meta_app_secret')), callback: new URL('/auth/meta/callback', req.url).toString() });
+  if (path === '/api/settings' && method === 'GET') return json({ meta_app_id: await getS(env, 'meta_app_id') || '', meta_config_id: await getS(env, 'meta_config_id') || '', meta_secret_set: !!(await getS(env, 'meta_app_secret')), meta_perms: JSON.parse(await getS(env, 'meta_perms') || 'null'), callback: new URL('/auth/meta/callback', req.url).toString() });
   if (path === '/api/settings' && method === 'POST') {
     const b = await req.json();
     if (b.meta_app_id) await setS(env, 'meta_app_id', String(b.meta_app_id).trim());
