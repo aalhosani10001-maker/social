@@ -3,7 +3,7 @@
 // plus an hourly cron that snapshots recent posts and continues archive sync.
 
 const G = 'https://graph.facebook.com/v23.0';
-const META_SCOPES = 'pages_show_list,pages_read_engagement,read_insights,instagram_basic,instagram_manage_insights,business_management';
+const META_SCOPES = 'pages_show_list,pages_read_engagement,pages_read_user_content,read_insights,instagram_basic,instagram_manage_insights,business_management';
 const BUDGET = 42; // subrequests per invocation (free plan limit is 50)
 
 const json = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...h } });
@@ -113,12 +113,19 @@ async function syncAccount(env, c, a) {
 
 async function syncStep(env) {
   const c = ctx(); const out = { errors: [] };
-  const { results: accts } = await env.DB.prepare('SELECT * FROM accounts').all();
+  const { results: accts } = await env.DB.prepare("SELECT * FROM accounts WHERE meta IS NULL OR meta NOT LIKE 'err:%'").all();
   for (const a of accts) {
     if (c.used >= BUDGET) break;
-    try { await syncAccount(env, c, a); } catch (e) { if (e.message !== 'budget') out.errors.push(a.name + ': ' + e.message); }
+    try { await syncAccount(env, c, a); } catch (e) {
+      if (e.message === 'budget') continue;
+      if (e.graph) await env.DB.prepare('UPDATE accounts SET meta=? WHERE id=?').bind('err:' + e.message.slice(0, 300), a.id).run();
+      else (out.temp = out.temp || []).push(a.platform + ': ' + e.message);
+    }
   }
-  const pend = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM accounts WHERE archive_done=0) a, (SELECT COUNT(*) FROM posts WHERE insights_done=0) p, (SELECT COUNT(*) FROM posts) t').first();
+  const { results: bad } = await env.DB.prepare("SELECT platform, meta FROM accounts WHERE meta LIKE 'err:%'").all();
+  out.errors = bad.map(b => ({ platform: b.platform, msg: b.meta.slice(4) }));
+  const pend = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM accounts WHERE archive_done=0 AND (meta IS NULL OR meta NOT LIKE 'err:%')) a,
+    (SELECT COUNT(*) FROM posts p JOIN accounts x ON x.id=p.account_id WHERE p.insights_done=0 AND (x.meta IS NULL OR x.meta NOT LIKE 'err:%')) p, (SELECT COUNT(*) FROM posts) t`).first();
   out.pendingPages = pend.a; out.pendingInsights = pend.p; out.total = pend.t; out.done = !pend.a && !pend.p;
   return out;
 }
@@ -171,17 +178,17 @@ async function metaCallback(req, env) {
     let n = 0;
     for (const p of pages.data || []) {
       await env.DB.prepare(`INSERT INTO accounts(id,platform,name,handle,token,followers,linked_at) VALUES(?,?,?,?,?,?,?)
-        ON CONFLICT(id) DO UPDATE SET token=excluded.token, followers=excluded.followers, name=excluded.name`).bind(p.id, 'fb', p.name, p.name, p.access_token, p.followers_count || p.fan_count || 0, now()).run(); n++;
+        ON CONFLICT(id) DO UPDATE SET token=excluded.token, followers=excluded.followers, name=excluded.name, meta=NULL`).bind(p.id, 'fb', p.name, p.name, p.access_token, p.followers_count || p.fan_count || 0, now()).run(); n++;
       const ig = p.instagram_business_account;
       if (ig) { await env.DB.prepare(`INSERT INTO accounts(id,platform,name,handle,token,followers,linked_at) VALUES(?,?,?,?,?,?,?)
-        ON CONFLICT(id) DO UPDATE SET token=excluded.token, followers=excluded.followers, name=excluded.name`).bind(ig.id, 'ig', ig.name || ig.username, '@' + ig.username, p.access_token, ig.followers_count || 0, now()).run(); n++; }
+        ON CONFLICT(id) DO UPDATE SET token=excluded.token, followers=excluded.followers, name=excluded.name, meta=NULL`).bind(ig.id, 'ig', ig.name || ig.username, '@' + ig.username, p.access_token, ig.followers_count || 0, now()).run(); n++; }
     }
     return back('ok-' + n);
   } catch (e) { return back('err-' + e.message.slice(0, 120)); }
 }
 
 async function dataDump(env) {
-  const { results: accounts } = await env.DB.prepare('SELECT id,platform,name,handle,followers,linked_at,archive_done FROM accounts').all();
+  const { results: accounts } = await env.DB.prepare('SELECT id,platform,name,handle,followers,linked_at,archive_done,meta FROM accounts').all();
   const { results: posts } = await env.DB.prepare('SELECT id,account_id,platform,type,caption,permalink,created_at,views,reach,likes,comments,shares,saves FROM posts ORDER BY created_at').all();
   const { results: snaps } = await env.DB.prepare('SELECT post_id,t,views FROM snapshots WHERE t > ? ORDER BY t').bind(now() - 8 * 86400).all();
   return { accounts, posts, snaps };
