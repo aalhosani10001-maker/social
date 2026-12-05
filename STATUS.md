@@ -21,3 +21,11 @@ Repo is PUBLIC (his choice): never commit tokens, keys, client data or real acco
 ## Next
 1. He creates: Cloudflare account, Meta developer app, TikTok developer app, X developer (credits).
 2. Build server/ (Worker + D1 schema: accounts, posts, snapshots) and switch web/ from demo data to API.
+
+## v0.2 (2026-12-05)
+- server/worker.js: password gate (first visit sets password, PBKDF2 in D1, HMAC cookie), settings (Meta App ID/secret stored in D1, never in git),
+  Meta login (/auth/meta/start → callback → long-lived token → pages + linked IG business accounts), archive sync in steps (≤42 subrequests/step;
+  UI loops POST /api/sync), hourly cron snapshots posts from last 7 days + continues sync. /api/data feeds the UI.
+- web/index.html: if /api/status answers → live mode (gate, real data, #settings); otherwise demo data (artifact preview).
+- Deploy: .github/workflows/deploy.yml (secret CLOUDFLARE_API_TOKEN) creates D1 "rased" if missing, applies schema, wrangler deploy.
+- Meta app: "Rased" under SCHS business portfolio, use cases Instagram + Page. Needs Facebook Login redirect URI = <worker>/auth/meta/callback.

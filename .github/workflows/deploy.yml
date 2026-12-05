@@ -1,0 +1,30 @@
+name: Deploy to Cloudflare
+on:
+  push:
+    branches: [main]
+    paths: ["server/**", "web/**", "wrangler.toml", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+concurrency: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i -g wrangler@4
+      - name: Check token
+        run: wrangler whoami
+      - name: Database
+        run: |
+          get_id() { wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s);const d=a.find(x=>x.name==="rased");process.stdout.write(d?d.uuid:"")})'; }
+          ID=$(get_id)
+          if [ -z "$ID" ]; then wrangler d1 create rased; ID=$(get_id); fi
+          echo "D1 id: $ID"
+          sed -i "s/__D1_ID__/$ID/" wrangler.toml
+          wrangler d1 execute rased --remote --file server/schema.sql -y
+      - name: Deploy
+        run: wrangler deploy

@@ -50,13 +50,14 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
   <span class="sp"></span>
   <button id="addBtn" type="button">+ إضافة حساب</button>
 </header>
-<div class="demo">نسخة تجريبية: كل الأرقام والمنشورات هنا بيانات وهمية للتجربة، حتى نربط الحسابات الحقيقية.</div>
+<div class="demo" id="demoBar">نسخة تجريبية: كل الأرقام والمنشورات هنا بيانات وهمية للتجربة، حتى نربط الحسابات الحقيقية.</div>
 <nav class="accts" id="accts" aria-label="الحسابات"></nav>
 <nav class="tabs" aria-label="الأقسام">
   <a href="#overview" data-v="overview">نظرة عامة</a>
   <a href="#archive" data-v="archive">الأرشيف</a>
   <a href="#live" data-v="live">الرصد المباشر</a>
   <a href="#report" data-v="report">التقرير الشهري</a>
+  <a href="#settings" data-v="settings">الإعدادات</a>
 </nav>
 
 <style>
@@ -121,7 +122,7 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 <style>
 .live{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px}
 @media(max-width:860px){.live{grid-template-columns:minmax(0,1fr)}.live>.panel{order:-1}}
-.plist{display:grid;gap:8px}
+.plist{display:grid;gap:8px;align-content:start}
 .pitem{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;text-align:start;padding:10px 12px;height:auto}
 .pitem[aria-pressed=true]{border-color:var(--acc2);background:var(--zone)}
 .pitem small{display:block;color:var(--mut);font-size:13px}
@@ -163,6 +164,46 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 </main>
 
 <style>
+.gate{max-width:420px;margin:8vh auto;padding:0 16px}
+.gate input,.set input{width:100%;font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);margin:6px 0 12px}
+.btn{background:var(--acc);color:#fff;border:0;font-weight:700}
+.set{max-width:760px}.set .panel{margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.acc{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.acc span{flex:1}
+.msg{padding:10px 14px;border-radius:10px;background:var(--zone);margin:10px 0}
+.msg.err{color:var(--dn)}.msg.ok{color:var(--up)}
+code{background:var(--zone);padding:2px 6px;border-radius:6px;font-size:14px;direction:ltr;display:inline-block}
+</style>
+<main id="v-gate" class="band" hidden>
+  <form class="gate" id="gateForm">
+    <h2 id="gateT">تسجيل الدخول</h2>
+    <p class="mut" id="gateSub">اكتب كلمة السر عشان تفتح «راصد».</p>
+    <label for="pw">كلمة السر</label>
+    <input id="pw" type="password" autocomplete="current-password" required minlength="8">
+    <button class="btn" type="submit" style="width:100%">دخول</button>
+    <p id="gateMsg" class="mut" role="status"></p>
+  </form>
+</main>
+<main id="v-settings" class="band set" hidden>
+  <h2>الإعدادات والحسابات</h2>
+  <div id="setMsg" role="status"></div>
+  <section class="panel"><h3>الحسابات المربوطة</h3><div id="accList"></div>
+    <div class="row" style="margin-top:12px"><a class="btn" id="connectMeta" href="/auth/meta/start" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;text-decoration:none">ربط إنستقرام وصفحة الفيسبوك</a>
+    <button type="button" id="syncBtn">تحديث الأرشيف الحين</button></div>
+    <p class="mut" id="syncMsg" role="status"></p>
+    <p class="mut">تيك توك وإكس: قريباً.</p></section>
+  <section class="panel"><h3>مفاتيح ميتا</h3>
+    <p class="mut">من لوحة برنامج Rased في ميتا: App settings ثم Basic.</p>
+    <label for="mId">رقم البرنامج App ID</label><input id="mId" inputmode="numeric" autocomplete="off">
+    <label for="mSec">الرمز السري App Secret</label><input id="mSec" type="password" autocomplete="off" placeholder="">
+    <button type="button" class="btn" id="saveMeta">حفظ</button>
+    <p class="mut" style="margin-top:14px">رابط الرجوع اللي تحطه في إعدادات تسجيل الدخول في ميتا:</p>
+    <p><code id="cbUrl"></code> <button type="button" id="copyCb">نسخ</button></p></section>
+  <button type="button" id="logout">تسجيل خروج</button>
+</main>
+
+<style>
 dialog{border:0;border-radius:16px;padding:22px;max-width:min(460px,92vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 dialog::backdrop{background:rgba(5,8,20,.55)}
 .pl{display:grid;gap:8px;margin:14px 0}
@@ -190,10 +231,10 @@ const short=n=>n>=1e6?(n/1e6).toFixed(1)+' مليون':n>=1e3?(n/1e3).toFixed(n>
 const pct=n=>'<bdi dir="ltr">'+(n>=0?'+':'')+n.toFixed(1)+'%</bdi>';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let seed=20261205;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-const NOW=new Date(2026,11,5,21,0);const LINK=new Date(2026,10,26);
+let NOW=new Date(2026,11,5,21,0);let LINK=new Date(2026,10,26);let LIVEMODE=false;
 
 /* بيانات وهمية: أرشيف 2023 إلى يوم الربط */
-const POSTS=[];
+let POSTS=[];
 for(const k of KEYS){
   for(let d=new Date(2023,0,1);d<LINK;d.setDate(d.getDate()+1)){
     if(rnd()>(k==='x'?.62:.45))continue;
@@ -211,7 +252,7 @@ for(const k of KEYS){
   }
 }
 /* بيانات وهمية: منشورات بعد الربط مع لقطة كل ساعة */
-const LIVE=[];
+let LIVE=[];
 for(const k of KEYS){
   for(let i=0;i<3;i++){
     const dt=new Date(LINK.getTime()+(1+rnd()*8.5)*864e5);dt.setMinutes(0,0,0);
@@ -236,7 +277,7 @@ function accts(){
   $('accts').innerHTML=[['all','كل الحسابات','var(--acc2)'],...KEYS.map(k=>[k,P[k].n,P[k].c])].map(([k,n,c])=>`<button type="button" data-a="${k}" aria-pressed="${st.a===k}"><i class="dot" style="background:${c}"></i>${n}</button>`).join('');
 }
 function bars(el,rows,unit){const mx=Math.max(...rows.map(r=>r[1]),1);el.innerHTML=rows.map(([l,v,c,lab])=>`<div class="bar"><span>${l}</span><span><i style="width:${(v/mx*100).toFixed(1)}%;${c?'background:'+c:''}"></i></span><span>${lab||short(v)+(unit||'')}</span></div>`).join('')}
-function months(n){const a=[];for(let i=n;i>=1;i--){const d=new Date(LINK.getFullYear(),LINK.getMonth()-i+1,1);a.push(d)}return a}
+function months(n){const R=LIVEMODE?NOW:LINK;const a=[];for(let i=n;i>=1;i--){const d=new Date(R.getFullYear(),R.getMonth()-i+1,1);a.push(d)}return a}
 const inMonth=(p,d)=>p.dt.getFullYear()===d.getFullYear()&&p.dt.getMonth()===d.getMonth();
 
 function overview(){
@@ -338,11 +379,47 @@ function report(){
   st.repText=[$('rpTitle').textContent,lead,'أفضل المنشورات:',...top.map((p,i)=>`${i+1}. ${p.title} — ${P[p.k].n}: ${fmt(p.views)} مشاهدة`),'التوصيات:',...rec.map((r,i)=>`${i+1}. ${r}`)].join('\n');
 }
 
+const VIEWS=['overview','archive','live','report','settings'];let GATE=false,SET={};
+async function jf(u,o){const r=await fetch(u,Object.assign({credentials:'same-origin',headers:{'content-type':'application/json'}},o||{}));let d={};try{d=await r.json()}catch(e){}if(!r.ok){const er=new Error(d.error||('HTTP '+r.status));er.status=r.status;throw er}return d}
+function flash(m){const ok=m.startsWith('ok-');let t=m;if(ok)t=`تم الربط: ${m.slice(3)} حساب. اضغط «تحديث الأرشيف الحين» عشان يسحب المنشورات القديمة.`;else if(m==='err-state')t='انتهت صلاحية محاولة الربط، جرّب مرة ثانية.';else if(m==='err-cancel')t='تم إلغاء الربط.';else if(m.startsWith('err-'))t='ما زبط الربط: '+m.slice(4);setTimeout(()=>{$('setMsg').innerHTML=`<div class="msg ${ok?'ok':'err'}">${esc(t)}</div>`},0)}
+function loadReal(d){
+  LIVEMODE=true;NOW=new Date();
+  const fol={};for(const k of KEYS)fol[k]=0;for(const a of d.accounts)fol[a.platform]=(fol[a.platform]||0)+(a.followers||0);for(const k of KEYS)P[k].fol=fol[k];
+  const linked=Math.min(...d.accounts.map(a=>a.linked_at||Infinity));LINK=isFinite(linked)?new Date(linked*1000):NOW;
+  POSTS=d.posts.filter(p=>P[p.platform]).map(p=>{const views=p.views||p.reach||0;const eng=(p.likes||0)+(p.comments||0)+(p.shares||0)+(p.saves||0);return{k:p.platform,t:TYPES[p.type]?p.type:'photo',dt:new Date(p.created_at*1000),views,likes:p.likes,com:p.comments,sh:p.shares,sav:p.saves,eng,rate:views?eng/views*100:0,title:(p.caption||'').replace(/\s+/g,' ').trim().slice(0,60)||'منشور بدون نص',id:p.id}});
+  const by={};for(const s of d.snaps)(by[s.post_id]=by[s.post_id]||[]).push(s);
+  LIVE=POSTS.filter(p=>p.dt>=LINK&&by[p.id]&&by[p.id].length>1).map(p=>{const ss=by[p.id];const t0=p.dt.getTime()/1000;const hrs=Math.floor((ss[ss.length-1].t-t0)/3600);const snaps=[];let j=0;for(let h=0;h<=hrs;h++){const t=t0+h*3600;while(j<ss.length-1&&ss[j+1].t<=t)j++;const a=ss[j],b=ss[Math.min(j+1,ss.length-1)];let v=a.views;if(t<a.t)v=a.views*Math.max(0,(t-t0)/Math.max(1,a.t-t0));else if(b.t>a.t)v=a.views+(b.views-a.views)*Math.min(1,(t-a.t)/(b.t-a.t));snaps.push(v)}return{k:p.k,t:p.t,dt:p.dt,snaps,title:p.title}}).sort((a,b)=>b.dt-a.dt);
+  SET.accounts=d.accounts;
+  $('demoBar').textContent=d.accounts.length?'بيانات حقيقية من الحسابات المربوطة. الأرشيف يتحدث تلقائياً كل ساعة.':'ما فيه حسابات مربوطة للحين. روح للإعدادات واربط حساباتك.';
+}
+async function settings(){
+  if(!LIVEMODE){$('accList').innerHTML='<p class="mut">الإعدادات تشتغل في النسخة المرفوعة على الخادم بس.</p>';return}
+  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback}catch(e){}
+  const a=SET.accounts||[];
+  $('accList').innerHTML=a.length?a.map(x=>`<div class="acc"><i class="dot" style="background:${P[x.platform]?P[x.platform].c:'#888'}"></i><span>${esc(x.name||'')} <small class="mut">${esc(x.handle||'')} · ${P[x.platform]?P[x.platform].n:x.platform} · ${fmt(x.followers||0)} متابع${x.archive_done?'':' · الأرشيف قيد السحب'}</small></span><button type="button" data-del="${esc(x.id)}">حذف</button></div>`).join(''):'<p class="mut">ما فيه حسابات للحين.</p>';
+}
+async function reload(){try{loadReal(await jf('/api/data'))}catch(e){}show()}
+async function boot(){
+  let s;try{s=await jf('/api/status')}catch(e){show();return}
+  if(!s||typeof s.setup!=='boolean'){show();return}
+  if(!s.authed){GATE=true;const first=!s.setup;$('gateT').textContent=first?'أهلاً في راصد':'تسجيل الدخول';$('gateSub').textContent=first?'أول مرة: اختر كلمة سر قوية (8 حروف أو أكثر). بتحتاجها كل ما تفتح البرنامج.':'اكتب كلمة السر عشان تفتح «راصد».';$('gateForm').dataset.first=first?'1':'';$('pw').autocomplete=first?'new-password':'current-password';show();return}
+  await reload();
+}
+$('gateForm').addEventListener('submit',async e=>{e.preventDefault();$('gateMsg').textContent='';try{await jf($('gateForm').dataset.first?'/api/setup':'/api/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});GATE=false;$('pw').value='';await reload()}catch(err){$('gateMsg').textContent=err.message==='wrong'?'كلمة السر غلط.':err.message==='short'?'كلمة السر لازم 8 حروف أو أكثر.':'صار خطأ: '+err.message}});
+$('saveMeta').addEventListener('click',async()=>{try{await jf('/api/settings',{method:'POST',body:JSON.stringify({meta_app_id:$('mId').value,meta_app_secret:$('mSec').value})});$('mSec').value='';$('setMsg').innerHTML='<div class="msg ok">انحفظت المفاتيح.</div>';settings()}catch(e){$('setMsg').innerHTML=`<div class="msg err">${esc(e.message)}</div>`}});
+$('copyCb').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('cbUrl').textContent);$('copyCb').textContent='تم النسخ'}catch(e){}});
+$('logout').addEventListener('click',async()=>{try{await jf('/api/logout')}catch(e){}location.reload()});
+$('syncBtn').addEventListener('click',async()=>{const b=$('syncBtn');b.disabled=true;let errs=[];try{for(let i=0;i<200;i++){const r=await jf('/api/sync',{method:'POST'});errs=r.errors||[];$('syncMsg').textContent=`جاري السحب… ${fmt(r.total)} منشور، باقي ${fmt(r.pendingInsights)} منشور تنحسب أرقامه.`;if(r.done||errs.length)break}
+  $('syncMsg').textContent=errs.length?'فيه مشكلة: '+errs.join(' | '):'خلص سحب الأرشيف.'}catch(e){$('syncMsg').textContent='صار خطأ: '+e.message}b.disabled=false;try{loadReal(await jf('/api/data'))}catch(e){}settings()});
+$('accList').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='متأكد؟ اضغط مرة ثانية';return}try{await jf('/api/account/delete',{method:'POST',body:JSON.stringify({id:b.dataset.del})})}catch(err){}await reload()});
 function show(){
-  const v=(location.hash||'#overview').slice(1);st.v=['overview','archive','live','report'].includes(v)?v:'overview';
-  for(const x of ['overview','archive','live','report'])$('v-'+x).hidden=x!==st.v;
+  if(GATE){for(const x of VIEWS)$('v-'+x).hidden=true;$('v-gate').hidden=false;document.querySelector('.tabs').hidden=true;$('accts').hidden=true;return}
+  $('v-gate').hidden=true;document.querySelector('.tabs').hidden=false;$('accts').hidden=false;
+  let v=(location.hash||'#overview').slice(1);if(v.startsWith('settings-')){flash(decodeURIComponent(v.slice(9)));v='settings';history.replaceState(null,'','#settings')}
+  st.v=VIEWS.includes(v)?v:'overview';
+  for(const x of VIEWS)$('v-'+x).hidden=x!==st.v;
   document.querySelectorAll('.tabs a').forEach(a=>{if(a.dataset.v===st.v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  accts();({overview,archive,live,report})[st.v]();
+  accts();({overview,archive,live,report,settings})[st.v]();
 }
 document.addEventListener('click',e=>{
   const a=e.target.closest('[data-a]');if(a){st.a=a.dataset.a;st.live=0;st.more=12;save();show();return}
@@ -355,11 +432,11 @@ $('fMonth').addEventListener('change',e=>{st.month=e.target.value;report()});
 $('arMore').addEventListener('click',()=>{st.more+=20;archive()});
 $('copyRep').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(st.repText);$('copyMsg').textContent='تم النسخ'}catch(err){$('copyMsg').textContent='ما قدرت أنسخ، حدّد النص يدوياً'}});
 $('dlgList').innerHTML=KEYS.map(k=>`<button type="button" data-p="${k}"><i class="dot" style="background:${P[k].c}"></i>ربط حساب ${P[k].n}</button>`).join('');
-$('dlgList').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)$('dlgMsg').textContent=`ربط ${P[b.dataset.p].n} يشتغل بعد ما نسجّل البرنامج في بوابة المطورين حقها. الحين تشوف بيانات تجريبية.`});
+$('dlgList').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;if(LIVEMODE&&(b.dataset.p==='ig'||b.dataset.p==='fb')){location.href='/auth/meta/start';return}$('dlgMsg').textContent=LIVEMODE?`ربط ${P[b.dataset.p].n}: قريباً.`:`ربط ${P[b.dataset.p].n} يشتغل في النسخة المرفوعة على الخادم. هنا بيانات تجريبية.`});
 $('addBtn').addEventListener('click',()=>{$('dlgMsg').textContent='';try{$('dlg').showModal()}catch(err){$('dlg').setAttribute('open','')}});
 $('dlgClose').addEventListener('click',()=>{try{$('dlg').close()}catch(err){$('dlg').removeAttribute('open')}});
 window.addEventListener('hashchange',show);
-show();
+boot();
 }
 </script>
 </body>

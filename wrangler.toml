@@ -1,0 +1,16 @@
+name = "rased"
+main = "server/worker.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "web"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/auth/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rased"
+database_id = "__D1_ID__"
+
+[triggers]
+crons = ["7 * * * *"]
