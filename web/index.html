@@ -218,6 +218,17 @@ dialog::backdrop{background:rgba(5,8,20,.55)}
 .pl{display:grid;gap:8px;margin:14px 0}
 .pl button{display:flex;align-items:center;gap:10px;justify-content:flex-start}
 </style>
+<style>.lnk{all:unset;cursor:pointer;color:inherit;text-decoration:underline;text-decoration-color:rgba(127,140,180,.5);text-underline-offset:3px}.lnk:focus-visible{outline:2px solid var(--ac,#4c6fff);border-radius:4px}
+#pdlg{max-width:min(560px,94vw);max-height:88vh;overflow:auto}.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:12px 0}.kv div{border:1px solid rgba(127,140,180,.25);border-radius:10px;padding:8px 10px}.kv b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.cm{border-top:1px solid rgba(127,140,180,.2);padding:10px 0}.cm small{color:var(--mut,#8a93ad)}.cm .rp{margin:6px 18px 0 0;padding-right:10px;border-right:2px solid rgba(127,140,180,.3)}</style>
+<dialog id="pdlg" aria-labelledby="pdT">
+  <h3 id="pdT"></h3><p class="mut" id="pdSub"></p>
+  <div class="kv" id="pdKv"></div>
+  <p id="pdLink"></p>
+  <h4 id="pdCmT">التعليقات</h4><div id="pdCm" role="status"></div>
+  <button type="button" id="pdMore" hidden>تعليقات أكثر</button>
+  <button type="button" id="pdClose">إغلاق</button>
+</dialog>
 <dialog id="dlg">
   <h3>إضافة حساب</h3>
   <p class="mut">اختر المنصة، فتفتح صفحة الدخول الرسمية حقها. كلمة السر ما تمر على البرنامج أبداً.</p>
@@ -230,8 +241,8 @@ dialog::backdrop{background:rgba(5,8,20,.55)}
 {
 const P={ig:{n:'إنستقرام',c:'#d6246e',base:5200,fol:48000},x:{n:'إكس',c:'#7a7f8c',base:2600,fol:61000},fb:{n:'فيسبوك',c:'#1877f2',base:1800,fol:35000},tt:{n:'تيك توك',c:'#00a3a3',base:9000,fol:22000}};
 const KEYS=Object.keys(P);
-const TYPES={video:'فيديو',photo:'صورة',album:'ألبوم صور',text:'نص'};
-const TMUL={video:1.7,photo:.8,album:1.05,text:.45};
+const TYPES={video:'فيديو',photo:'صورة',album:'ألبوم صور',text:'نص',story:'ستوري'};
+const TMUL={video:1.7,photo:.8,album:1.05,text:.45,story:.6};
 const MON=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DAY=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const TOPICS=['احتفال اليوم الوطني','أسبوع التدخل المبكر','زيارة مدرسية للمدينة','قصة نجاح متدرب','ورشة للأسر','اليوم العالمي لذوي الإعاقة','حملة الكشف المبكر','مقابلة مع أخصائي','تكريم المتطوعين','إطلاق مبادرة جديدة','يوم العلم','فعالية رمضانية','معرض الكتاب','جلسة علاج جماعية','تخريج دفعة جديدة'];
@@ -338,8 +349,9 @@ function archive(){
   const ins=[['أفضل وقت للنشر',`${DAY[best[0]]} من الساعة ${slots[best[1]][0]} إلى ${slots[best[1]][1]}`],['متوسط المشاهدات للمنشور',short(avg)],['أقوى منشور',top[0]?`${top[0].title} — ${short(top[0].views)}`:'—']];
   if(vid.length&&oth.length){const r=(sum(vid,p=>p.views)/vid.length)/(sum(oth,p=>p.views)/oth.length);ins.push(['الفيديو مقابل غيره',`الفيديو يجيب ${r.toFixed(1)} ضعف المشاهدات`])}
   $('arIns').innerHTML=ins.map(([l,v])=>`<div class="ins"><span class="mut">${l}</span><b>${esc(v)}</b></div>`).join('');
-  const rows=[...ps].sort((a,b)=>b[st.sort]-a[st.sort]).slice(0,st.more);
-  $('arRows').innerHTML=rows.map(p=>`<tr><td>${esc(p.title)} <span class="tag">${TYPES[p.t]}</span></td><td><i class="dot" style="display:inline-block;background:${P[p.k].c}"></i> ${P[p.k].n}</td><td class="n">${p.dt.toLocaleDateString('en-GB')}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p.eng)}</td><td class="n">${p.rate.toFixed(2)}%</td></tr>`).join('')||'<tr><td colspan="6">ما فيه منشورات بهذي الفلاتر.</td></tr>';
+  const sto=ps.filter(p=>p.t==='story');if(sto.length){$('arIns').insertAdjacentHTML('beforeend',`<div class="ins"><span class="mut">متوسط مشاهدات الستوري</span><b>${esc(short(sum(sto,p=>p.views)/sto.length))}</b></div>`)}
+  const rows=[...ps].sort((a,b)=>b[st.sort]-a[st.sort]).slice(0,st.more);AR=rows;
+  $('arRows').innerHTML=rows.map((p,i)=>`<tr><td><button type="button" class="lnk" data-i="${i}">${esc(p.title)}</button> <span class="tag">${TYPES[p.t]}</span></td><td><i class="dot" style="display:inline-block;background:${P[p.k].c}"></i> ${P[p.k].n}</td><td class="n">${p.dt.toLocaleDateString('en-GB')}</td><td class="n">${fmt(p.views)}</td><td class="n">${fmt(p.eng)}</td><td class="n">${p.rate.toFixed(2)}%</td></tr>`).join('')||'<tr><td colspan="6">ما فيه منشورات بهذي الفلاتر.</td></tr>';
   $('arMore').hidden=st.more>=ps.length;
   $('arTblT').textContent='أفضل المنشورات حسب '+{views:'المشاهدات',eng:'التفاعل',rate:'نسبة التفاعل'}[st.sort];
 }
@@ -395,7 +407,7 @@ function loadReal(d){
   LIVEMODE=true;NOW=new Date();
   const fol={};for(const k of KEYS)fol[k]=0;for(const a of d.accounts)fol[a.platform]=(fol[a.platform]||0)+(a.followers||0);for(const k of KEYS)P[k].fol=fol[k];
   const linked=Math.min(...d.accounts.map(a=>a.linked_at||Infinity));LINK=isFinite(linked)?new Date(linked*1000):NOW;
-  POSTS=d.posts.filter(p=>P[p.platform]).map(p=>{const views=p.views||p.reach||0;const eng=(p.likes||0)+(p.comments||0)+(p.shares||0)+(p.saves||0);return{k:p.platform,t:TYPES[p.type]?p.type:'photo',dt:new Date(p.created_at*1000),views,likes:p.likes,com:p.comments,sh:p.shares,sav:p.saves,eng,rate:views?eng/views*100:0,title:(p.caption||'').replace(/\s+/g,' ').trim().slice(0,60)||'منشور بدون نص',id:p.id}});
+  POSTS=d.posts.filter(p=>P[p.platform]).map(p=>{const views=p.views||p.reach||0;const eng=(p.likes||0)+(p.comments||0)+(p.shares||0)+(p.saves||0);return{k:p.platform,t:TYPES[p.type]?p.type:'photo',dt:new Date(p.created_at*1000),views,likes:p.likes,com:p.comments,sh:p.shares,sav:p.saves,eng,rate:views?eng/views*100:0,title:(p.caption||'').replace(/\s+/g,' ').trim().slice(0,60)||(p.type==='story'?'ستوري':'منشور بدون نص'),id:p.id,reach:p.reach||0,link:p.permalink||'',x:(()=>{try{return JSON.parse(p.extra||'null')}catch(e){return null}})()}});
   const by={};for(const s of d.snaps)(by[s.post_id]=by[s.post_id]||[]).push(s);
   LIVE=POSTS.filter(p=>p.dt>=LINK&&by[p.id]&&by[p.id].length>1).map(p=>{const ss=by[p.id];const t0=p.dt.getTime()/1000;const hrs=Math.floor((ss[ss.length-1].t-t0)/3600);const snaps=[];let j=0;for(let h=0;h<=hrs;h++){const t=t0+h*3600;while(j<ss.length-1&&ss[j+1].t<=t)j++;const a=ss[j],b=ss[Math.min(j+1,ss.length-1)];let v=a.views;if(t<a.t)v=a.views*Math.max(0,(t-t0)/Math.max(1,a.t-t0));else if(b.t>a.t)v=a.views+(b.views-a.views)*Math.min(1,(t-a.t)/(b.t-a.t));snaps.push(v)}return{k:p.k,t:p.t,dt:p.dt,snaps,title:p.title}}).sort((a,b)=>b.dt-a.dt);
   SET.accounts=d.accounts;
@@ -403,7 +415,7 @@ function loadReal(d){
 }
 async function settings(){
   if(!LIVEMODE){$('accList').innerHTML='<p class="mut">الإعدادات تشتغل في النسخة المرفوعة على الخادم بس.</p>';return}
-  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mCfg').value=s.meta_config_id||'';$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback;const need=['pages_show_list','pages_read_engagement','pages_read_user_content','read_insights','instagram_basic','instagram_manage_insights','business_management'];const pm=s.meta_perms;const box=$('permBox');if(box){if(!pm)box.innerHTML='';else{const miss=need.filter(x=>!pm.granted.includes(x));box.innerHTML=miss.length?`<div class="msg err">في آخر ربط ما أعطت ميتا هذي الصلاحيات: <bdi dir=ltr>${miss.join(', ')}</bdi>. أضفها في إعداد الدخول في ميتا ثم أعد الربط.</div>`:'<div class="msg ok">آخر ربط: كل الصلاحيات المطلوبة موجودة ✓</div>'}}}catch(e){}
+  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mCfg').value=s.meta_config_id||'';$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback;const need=['pages_show_list','pages_read_engagement','pages_read_user_content','read_insights','instagram_basic','instagram_manage_insights','instagram_manage_comments','business_management'];const pm=s.meta_perms;const box=$('permBox');if(box){if(!pm)box.innerHTML='';else{const miss=need.filter(x=>!pm.granted.includes(x));box.innerHTML=miss.length?`<div class="msg err">في آخر ربط ما أعطت ميتا هذي الصلاحيات: <bdi dir=ltr>${miss.join(', ')}</bdi>. أضفها في إعداد الدخول في ميتا ثم أعد الربط.</div>`:'<div class="msg ok">آخر ربط: كل الصلاحيات المطلوبة موجودة ✓</div>'}}}catch(e){}
   const a=SET.accounts||[];
   $('accList').innerHTML=a.length?a.map(x=>`<div class="acc"><i class="dot" style="background:${P[x.platform]?P[x.platform].c:'#888'}"></i><span>${esc(x.name||'')} <small class="mut">${esc(x.handle||'')} · ${P[x.platform]?P[x.platform].n:x.platform} · ${fmt(x.followers||0)} متابع${x.meta&&x.meta.startsWith('err:')?' · <b style="color:var(--dn)">متوقف: ناقص صلاحية</b>':x.archive_done?' · الأرشيف مكتمل':' · الأرشيف قيد السحب'}</small></span><button type="button" data-del="${esc(x.id)}">حذف</button></div>`).join(''):'<p class="mut">ما فيه حسابات للحين.</p>';
 }
@@ -444,6 +456,26 @@ $('copyRep').addEventListener('click',async()=>{try{await navigator.clipboard.wr
 $('dlgList').innerHTML=KEYS.map(k=>`<button type="button" data-p="${k}"><i class="dot" style="background:${P[k].c}"></i>ربط حساب ${P[k].n}</button>`).join('');
 $('dlgList').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;if(LIVEMODE&&(b.dataset.p==='ig'||b.dataset.p==='fb')){location.href='/auth/meta/start';return}$('dlgMsg').textContent=LIVEMODE?`ربط ${P[b.dataset.p].n}: قريباً.`:`ربط ${P[b.dataset.p].n} يشتغل في النسخة المرفوعة على الخادم. هنا بيانات تجريبية.`});
 $('addBtn').addEventListener('click',()=>{$('dlgMsg').textContent='';try{$('dlg').showModal()}catch(err){$('dlg').setAttribute('open','')}});
+let AR=[],PD=null,PDNEXT=null;
+const kv=(l,v)=>`<div><span class="mut">${l}</span><b>${typeof v==='number'?fmt(v):esc(v)}</b></div>`;
+const when=t=>new Date(t*1000).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+async function loadCm(more){const box=$('pdCm');if(!more)box.innerHTML='<p class="mut">جاري تحميل التعليقات…</p>';$('pdMore').hidden=true;
+  if(!LIVEMODE){box.innerHTML='<p class="mut">التعليقات تظهر في النسخة المرفوعة على الخادم بس.</p>';return}
+  try{const r=await jf('/api/comments?id='+encodeURIComponent(PD.id)+(more&&PDNEXT?'&after='+encodeURIComponent(PDNEXT):''));
+    if(r.error){box.innerHTML=r.perm?'<p class="msg err">ميتا ما سمحت بقراءة التعليقات. أضف صلاحية <bdi dir=ltr>instagram_manage_comments</bdi> في إعداد الدخول في ميتا ثم أعد الربط من الإعدادات.</p>':`<p class="msg err">ما قدرت أجيب التعليقات: ${esc(r.error)}</p>`;return}
+    const h=r.items.map(c=>`<div class="cm"><b>${esc(c.who||'')}</b> <small class="n">${when(c.t)}${c.likes?' · ❤ '+fmt(c.likes):''}</small><div>${esc(c.text)}</div>${c.replies.map(x=>`<div class="rp"><b>${esc(x.who||'')}</b> <small class="n">${when(x.t)}</small><div>${esc(x.text)}</div></div>`).join('')}</div>`).join('');
+    if(more)box.insertAdjacentHTML('beforeend',h);else box.innerHTML=h||'<p class="mut">ما فيه تعليقات على هذا المنشور.</p>';
+    PDNEXT=r.next;$('pdMore').hidden=!r.next}catch(e){box.innerHTML=`<p class="msg err">صار خطأ: ${esc(e.message)}</p>`}}
+function openPost(p){PD=p;PDNEXT=null;$('pdT').textContent=p.title;$('pdSub').textContent=`${P[p.k].n} · ${TYPES[p.t]} · ${when(p.dt.getTime()/1000)}`;
+  const x=p.x||{},n=x.nav||{};
+  $('pdKv').innerHTML=p.t==='story'?[kv('المشاهدات',p.views),kv('الوصول',p.reach||0),kv('الردود',p.com||0),kv('المشاركات',p.sh||0),kv('مجموع التفاعل',x.interactions||0),kv('زيارات الحساب',x.profile_visits||0),kv('متابعين جدد',x.follows||0),kv('ضغط للتالي',n.tap_forward||0),kv('رجوع للسابق',n.tap_back||0),kv('خروج',n.tap_exit||0),kv('سحب للحساب التالي',n.swipe_forward||0)].join('')
+    :[kv('المشاهدات',p.views),kv('الوصول',p.reach||'—'),kv('الإعجابات',p.likes||0),kv('التعليقات',p.com||0),kv('المشاركات',p.sh||0),kv('الحفظ',p.sav||0),kv('نسبة التفاعل',p.rate.toFixed(2)+'%')].join('');
+  $('pdLink').innerHTML=p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">افتح المنشور في ${P[p.k].n}</a>`:'';
+  const isS=p.t==='story';$('pdCmT').hidden=isS;$('pdCm').innerHTML=isS?'<p class="mut">الستوري ما عليه تعليقات؛ الردود توصل رسائل خاصة، وعددها فوق.'+(x.at?' آخر تحديث للأرقام: '+when(x.at)+'.':'')+'</p>':'';
+  try{$('pdlg').showModal()}catch(e){$('pdlg').setAttribute('open','')}if(!isS)loadCm(false)}
+$('arRows').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b&&AR[+b.dataset.i])openPost(AR[+b.dataset.i])});
+$('pdMore').addEventListener('click',()=>loadCm(true));
+$('pdClose').addEventListener('click',()=>{try{$('pdlg').close()}catch(e){$('pdlg').removeAttribute('open')}});
 $('dlgClose').addEventListener('click',()=>{try{$('dlg').close()}catch(err){$('dlg').removeAttribute('open')}});
 window.addEventListener('hashchange',show);
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js')}catch(e){}

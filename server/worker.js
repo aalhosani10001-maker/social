@@ -3,7 +3,7 @@
 // plus an hourly cron that snapshots recent posts and continues archive sync.
 
 const G = 'https://graph.facebook.com/v23.0';
-const META_SCOPES = 'pages_show_list,pages_read_engagement,pages_read_user_content,read_insights,instagram_basic,instagram_manage_insights,business_management';
+const META_SCOPES = 'pages_show_list,pages_read_engagement,pages_read_user_content,read_insights,instagram_basic,instagram_manage_insights,instagram_manage_comments,business_management';
 const BUDGET = 24; // web requests per invocation; D1 calls are batched so the total stays far under the free-plan limit of 50
 const INS_PER_STEP = 12; // posts whose insights are fetched per step (keeps each call light on the free plan's CPU limit)
 
@@ -119,12 +119,17 @@ async function syncAccount(env, c, a) {
 
 // Indexes that keep reads small (applied once by the worker, in case the deploy step could not).
 async function migrate(env) {
-  if (await getS(env, 'schema_v') === '3') return;
+  const v = await getS(env, 'schema_v');
+  if (v === '4') return;
+  if (v !== '3') {
   await env.DB.batch([
     env.DB.prepare('DROP INDEX IF EXISTS idx_posts_pending'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_posts_pend ON posts(account_id, created_at) WHERE insights_done=0'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_posts_time ON posts(created_at)'),
     env.DB.prepare("INSERT INTO settings(k,v) VALUES('schema_v','3') ON CONFLICT(k) DO UPDATE SET v='3'")]);
+  }
+  try { await env.DB.prepare('ALTER TABLE posts ADD COLUMN extra TEXT').run(); } catch (e) { /* already there */ }
+  await setS(env, 'schema_v', '4');
 }
 
 async function syncStep(env, c = ctx()) {
@@ -151,11 +156,60 @@ async function syncStep(env, c = ctx()) {
   return out;
 }
 
+// Instagram stories live only 24 hours and Meta gives no archive of old ones,
+// so every run captures the live stories and their numbers while they are still up.
+async function stories(env, c) {
+  const { results: accts } = await env.DB.prepare("SELECT id, token FROM accounts WHERE platform='ig' AND (meta IS NULL OR meta NOT LIKE 'err:%')").all();
+  const writes = []; const t = Math.floor(now() / 1800) * 1800;
+  try {
+    for (const a of accts) {
+      const d = await gget(c, `${G}/${a.id}/stories?fields=id,caption,media_type,permalink,timestamp&limit=50&access_token=${a.token}`);
+      await inGroups(d.data || [], 4, async m => {
+        let o = {};
+        for (const met of ['views,reach,replies,shares,total_interactions,follows,profile_visits', 'views,reach,replies', 'reach,replies']) {
+          try { const r = await gget(c, `${G}/${m.id}/insights?metric=${met}&access_token=${a.token}`); for (const x of r.data || []) o[x.name] = (x.total_value && x.total_value.value) || (x.values && x.values[0] && x.values[0].value) || 0; break; }
+          catch (e) { if (e.message === 'budget') throw e; }
+        }
+        const nav = {};
+        try {
+          const r = await gget(c, `${G}/${m.id}/insights?metric=navigation&breakdown=story_navigation_action_type&access_token=${a.token}`);
+          const x = (r.data || [])[0]; const b = x && x.total_value && x.total_value.breakdowns && x.total_value.breakdowns[0];
+          for (const it of (b && b.results) || []) nav[String(it.dimension_values[0]).toLowerCase()] = it.value;
+          if (x && x.total_value) nav.total = x.total_value.value;
+        } catch (e) { if (e.message === 'budget') throw e; }
+        const extra = JSON.stringify({ media: m.media_type, interactions: o.total_interactions || 0, follows: o.follows || 0, profile_visits: o.profile_visits || 0, nav, at: now() });
+        const views = o.views || o.reach || 0;
+        writes.push(env.DB.prepare(`INSERT INTO posts(id,account_id,platform,type,caption,permalink,created_at,views,reach,likes,comments,shares,saves,insights_done,updated_at,extra)
+          VALUES(?,?,'ig','story',?,?,?,?,?,0,?,?,0,1,?,?) ON CONFLICT(id) DO UPDATE SET views=MAX(posts.views,excluded.views), reach=MAX(posts.reach,excluded.reach),
+          comments=MAX(posts.comments,excluded.comments), shares=MAX(posts.shares,excluded.shares), extra=excluded.extra, updated_at=excluded.updated_at`)
+          .bind(m.id, a.id, (m.caption || '').slice(0, 300), m.permalink || '', Math.floor(Date.parse(m.timestamp) / 1000), views, o.reach || 0, o.replies || 0, o.shares || 0, now(), extra));
+        writes.push(env.DB.prepare('INSERT OR REPLACE INTO snapshots(post_id,t,views,likes,comments,shares,saves) VALUES(?,?,?,0,?,?,0)').bind(m.id, t, views, o.replies || 0, o.shares || 0));
+      });
+    }
+  } catch (e) { if (e.message !== 'budget' && !e.graph) throw e; }
+  finally { await runBatch(env, writes); }
+}
+
+// Comments are read live from Meta when you open a post (not stored, so they cost no database space).
+async function comments(env, id, after) {
+  const p = await env.DB.prepare('SELECT p.platform, a.token FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=?').bind(id).first();
+  if (!p) return { error: 'not found' };
+  const c = ctx(); const aft = after ? `&after=${encodeURIComponent(after)}` : '';
+  try {
+    if (p.platform === 'ig') {
+      const d = await gget(c, `${G}/${id}/comments?fields=id,text,username,timestamp,like_count,replies.limit(20){id,text,username,timestamp}&limit=40${aft}&access_token=${p.token}`);
+      return { items: (d.data || []).map(x => ({ who: x.username ? '@' + x.username : '', text: x.text || '', t: Date.parse(x.timestamp) / 1000, likes: x.like_count || 0, replies: ((x.replies && x.replies.data) || []).map(r => ({ who: r.username ? '@' + r.username : '', text: r.text || '', t: Date.parse(r.timestamp) / 1000 })) })), next: d.paging && d.paging.cursors && d.paging.next ? d.paging.cursors.after : null };
+    }
+    const d = await gget(c, `${G}/${id}/comments?fields=id,message,from{name},created_time,like_count,comments.limit(20){message,from{name},created_time}&order=reverse_chronological&limit=40${aft}&access_token=${p.token}`);
+    return { items: (d.data || []).map(x => ({ who: x.from ? x.from.name : '', text: x.message || '', t: Date.parse(x.created_time) / 1000, likes: x.like_count || 0, replies: ((x.comments && x.comments.data) || []).map(r => ({ who: r.from ? r.from.name : '', text: r.message || '', t: Date.parse(r.created_time) / 1000 })) })), next: d.paging && d.paging.cursors && d.paging.next ? d.paging.cursors.after : null };
+  } catch (e) { return { error: e.message, perm: /permission|#10\b|#200|\(#10\)|\(#200\)/i.test(e.message) }; }
+}
+
 // Hourly: snapshot recent posts (last 7 days).
 async function snapshot(env, c) {
   const t = Math.floor(now() / 3600) * 3600; const writes = [];
   const { results } = await env.DB.prepare(`SELECT p.id,p.platform,a.token FROM posts p JOIN accounts a ON a.id=p.account_id
-    WHERE p.created_at > ? AND (a.meta IS NULL OR a.meta NOT LIKE 'err:%') ORDER BY p.created_at DESC LIMIT 8`).bind(now() - 7 * 86400).all();
+    WHERE p.created_at > ? AND p.type != 'story' AND (a.meta IS NULL OR a.meta NOT LIKE 'err:%') ORDER BY p.created_at DESC LIMIT 8`).bind(now() - 7 * 86400).all();
   try {
     await inGroups(results, 4, async p => {
       try {
@@ -214,7 +268,7 @@ async function metaCallback(req, env) {
 
 async function dataDump(env) {
   const { results: accounts } = await env.DB.prepare('SELECT id,platform,name,handle,followers,linked_at,archive_done,meta FROM accounts').all();
-  const { results: posts } = await env.DB.prepare('SELECT id,account_id,platform,type,caption,permalink,created_at,views,reach,likes,comments,shares,saves FROM posts ORDER BY created_at').all();
+  const { results: posts } = await env.DB.prepare('SELECT id,account_id,platform,type,caption,permalink,created_at,views,reach,likes,comments,shares,saves,extra FROM posts ORDER BY created_at').all();
   const { results: snaps } = await env.DB.prepare('SELECT post_id,t,views FROM snapshots WHERE t > ? ORDER BY t').bind(now() - 8 * 86400).all();
   return { accounts, posts, snaps };
 }
@@ -246,6 +300,7 @@ async function api(req, env, path) {
     return json({ ok: true });
   }
   if (path === '/api/data') return json(await dataDump(env));
+  if (path === '/api/comments') { const q = new URL(req.url).searchParams; return json(await comments(env, q.get('id') || '', q.get('after'))); }
   if (path === '/api/sync' && method === 'POST') return json(await syncStep(env));
   if (path === '/api/account/delete' && method === 'POST') {
     const { id } = await req.json();
@@ -266,6 +321,6 @@ export default {
     } catch (e) { return json({ error: String(e.message || e) }, 500); }
   },
   async scheduled(ev, env, ctxw) {
-    ctxw.waitUntil((async () => { const c = ctx(); await snapshot(env, c); await syncStep(env, c); })());
+    ctxw.waitUntil((async () => { const c = ctx(); await migrate(env); await stories(env, c); await snapshot(env, c); await syncStep(env, c); })());
   }
 };

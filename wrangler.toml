@@ -13,4 +13,4 @@ database_name = "rased"
 database_id = "__D1_ID__"
 
 [triggers]
-crons = ["7 * * * *"]
+crons = ["7,37 * * * *"]
