@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
-<style>
+<style>[hidden]{display:none!important}
 /* VOICE: هادئ ودقيق، مثل مكتب رسوم بيانية في صحيفة كبيرة
    IDEA: سجلّ رصد — أرشيف مفهرس من جهة، وشاشة رصد حي من جهة
    PICTURE: الرسم الرئيسي في كل شاشة هو منحنى أو خريطة حرارية تملأ مكانها
@@ -36,7 +36,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
 </head>
 <body>
 
-<style>
+<style>[hidden]{display:none!important}
 .top{background:var(--acc);color:#fff;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:calc(12px + env(safe-area-inset-top)) max(4vw,14px,env(safe-area-inset-right)) 12px max(4vw,14px,env(safe-area-inset-left))}
 .logo{font-size:26px;font-weight:700;display:flex;align-items:center;gap:10px}
 .logo svg{width:34px;height:34px}
@@ -67,7 +67,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
   <a href="#settings" data-v="settings">الإعدادات</a>
 </nav>
 
-<style>
+<style>[hidden]{display:none!important}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin:16px 0}
 .kpi{background:var(--zone);border-radius:14px;padding:14px 16px}
 .kpi b{display:block;font-size:clamp(24px,3.4vw,34px);line-height:1.1;margin:4px 0;font-variant-numeric:tabular-nums}
@@ -92,7 +92,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
   </div>
 </main>
 
-<style>
+<style>[hidden]{display:none!important}
 .filters{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
 .insights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}
 .ins{border-inline-start:4px solid var(--acc2);background:var(--zone);padding:12px 14px;border-radius:0 10px 10px 0}
@@ -126,7 +126,7 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
   </section>
 </main>
 
-<style>
+<style>[hidden]{display:none!important}
 .live{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px}
 @media(max-width:860px){.live{grid-template-columns:minmax(0,1fr)}.live>.panel{order:-1}}
 .plist{display:grid;gap:8px;align-content:start}
@@ -150,7 +150,7 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
   </div>
 </main>
 
-<style>
+<style>[hidden]{display:none!important}
 .rep{max-width:860px}
 .rep p{max-width:68ch}
 .rep ol{padding-inline-start:1.3em}
@@ -189,7 +189,7 @@ td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
   <ol id="rpRec"></ol>
 </main>
 
-<style>
+<style>[hidden]{display:none!important}
 .gate{max-width:420px;margin:8vh auto;padding:0 16px}
 .gate input,.set input{width:100%;font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);margin:6px 0 12px}
 .btn{background:var(--acc);color:#fff;border:0;font-weight:700}
@@ -245,13 +245,13 @@ code{background:var(--zone);padding:2px 6px;border-radius:6px;font-size:14px;dir
   <button type="button" id="logout">تسجيل خروج</button>
 </main>
 
-<style>
+<style>[hidden]{display:none!important}
 dialog{border:0;border-radius:16px;padding:22px;max-width:min(460px,92vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 dialog::backdrop{background:rgba(5,8,20,.55)}
 .pl{display:grid;gap:8px;margin:14px 0}
 .pl button{display:flex;align-items:center;gap:10px;justify-content:flex-start}
 </style>
-<style>.lnk{all:unset;cursor:pointer;color:inherit;text-decoration:underline;text-decoration-color:rgba(127,140,180,.5);text-underline-offset:3px}.lnk:focus-visible{outline:2px solid var(--ac,#4c6fff);border-radius:4px}
+<style>[hidden]{display:none!important}.lnk{all:unset;cursor:pointer;color:inherit;text-decoration:underline;text-decoration-color:rgba(127,140,180,.5);text-underline-offset:3px}.lnk:focus-visible{outline:2px solid var(--ac,#4c6fff);border-radius:4px}
 #pdlg{max-width:min(560px,94vw);max-height:88vh;overflow:auto}.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:12px 0}.kv div{border:1px solid rgba(127,140,180,.25);border-radius:10px;padding:8px 10px}.kv b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
 .cm{border-top:1px solid rgba(127,140,180,.2);padding:10px 0}.cm small{color:var(--mut,#8a93ad)}.cm .rp{margin:6px 18px 0 0;padding-right:10px;border-right:2px solid rgba(127,140,180,.3)}</style>
 <dialog id="pdlg" aria-labelledby="pdT">
