@@ -84,10 +84,12 @@ async function syncAccount(env, c, a) {
         rows = (d.data || []).map(m => ({ id: m.id, account_id: a.id, platform: 'ig', type: igType(m), caption: m.caption, permalink: m.permalink, created_at: Math.floor(Date.parse(m.timestamp) / 1000), likes: m.like_count, comments: m.comments_count }));
         next = d.paging && d.paging.next;
       } else if (a.platform === 'x') {
+        if (!(await xAllowed(env, 100))) return; // monthly X limit reached: wait for next month or raise the limit
         const tok = await xToken(env, a); const uid = a.id.slice(2);
         const d = await xget(c, `${XA}/users/${uid}/tweets?max_results=100&exclude=retweets,replies&${X_FIELDS}` + (a.cursor ? '&pagination_token=' + encodeURIComponent(a.cursor) : ''), tok);
         const ty = xMediaTypes(d); const user = (a.handle || '').replace('@', '');
         rows = (d.data || []).map(m => xRow(a, m, ty(m), user));
+        await xBill(env, rows.length);
         next = d.meta && d.meta.next_token;
       } else if (a.platform === 'fb') {
         const d = await gget(c, a.cursor || `${G}/${a.id}/published_posts?fields=id,message,created_time,permalink_url,status_type,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)&limit=50&access_token=${a.token}`);
@@ -173,7 +175,7 @@ async function followersDaily(env, c) {
   for (const a of accts) {
     try {
       let n = 0;
-      if (a.platform === 'x') { const d = await xget(c, XA + '/users/me?user.fields=public_metrics', await xToken(env, a)); n = (d.data && d.data.public_metrics && d.data.public_metrics.followers_count) || 0; }
+      if (a.platform === 'x') { await xBill(env, 1); const d = await xget(c, XA + '/users/me?user.fields=public_metrics', await xToken(env, a)); n = (d.data && d.data.public_metrics && d.data.public_metrics.followers_count) || 0; }
       else { const d = await gget(c, `${G}/${a.id}?fields=${a.platform === 'fb' ? 'followers_count,fan_count' : 'followers_count'}&access_token=${a.token}`); n = d.followers_count || d.fan_count || 0; }
       if (!n) continue;
       writes.push(env.DB.prepare('INSERT OR REPLACE INTO followers_daily(account_id,day,n,t) VALUES(?,?,?,?)').bind(a.id, day, n, now()));
@@ -236,15 +238,20 @@ async function comments(env, id, after) {
 
 // Every run: fresh numbers for X posts of the last 7 days (one request for up to 100 posts; X bills each post once per day).
 async function xSnapshot(env, c) {
+  // Once a day only (UAE date) to keep the bill tiny.
+  const day = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+  if (await getS(env, 'x_snap_day') === day) return;
   const { results: accts } = await env.DB.prepare("SELECT * FROM accounts WHERE platform='x' AND (meta IS NULL OR meta NOT LIKE 'err:%')").all();
   const t = Math.floor(now() / 1800) * 1800; const writes = [];
   for (const a of accts) {
     try {
       const { results } = await env.DB.prepare('SELECT id FROM posts WHERE account_id=? AND created_at > ? ORDER BY created_at DESC LIMIT 100').bind(a.id, now() - 7 * 86400).all();
       if (!results.length) continue;
+      if (!(await xAllowed(env, results.length))) continue;
       const tok = await xToken(env, a);
       const d = await xget(c, `${XA}/tweets?ids=${results.map(r => r.id.slice(2)).join(',')}&${X_FIELDS}`, tok);
       const ty = xMediaTypes(d); const user = (a.handle || '').replace('@', '');
+      await xBill(env, (d.data || []).length);
       for (const m of d.data || []) {
         const r = xRow(a, m, ty(m), user);
         writes.push(env.DB.prepare('UPDATE posts SET views=MAX(views,?),likes=?,comments=?,shares=MAX(shares,?),saves=?,updated_at=? WHERE id=?').bind(r.views, r.likes, r.comments, r.shares, r.saves, now(), r.id));
@@ -253,6 +260,7 @@ async function xSnapshot(env, c) {
     } catch (e) { if (e.message === 'budget') break; if (e.graph) writes.push(env.DB.prepare('UPDATE accounts SET meta=? WHERE id=?').bind('err:' + e.message.slice(0, 300), a.id)); }
   }
   await runBatch(env, writes);
+  await setS(env, 'x_snap_day', day);
 }
 
 // Hourly: snapshot recent posts (last 7 days).
@@ -283,6 +291,11 @@ async function snapshot(env, c) {
 
 // ---- X (Twitter): OAuth 2.0 with PKCE, owned reads (the developer app must belong to the same X account) ----
 const XA = 'https://api.x.com/2';
+// Spending guard: X bills per post read ($0.001 each). We count every post read this month and stop at the cap.
+const xMonth = () => 'x_used_' + new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7);
+async function xUsage(env) { return { used: +(await getS(env, xMonth()) || 0), cap: +(await getS(env, 'x_cap') || 3000) }; }
+async function xAllowed(env, need) { const u = await xUsage(env); return u.used + need <= u.cap; }
+async function xBill(env, n) { if (n) await setS(env, xMonth(), String((+(await getS(env, xMonth()) || 0)) + n)); }
 async function xget(c, url, token) {
   if (c.used >= BUDGET) throw new Error('budget');
   c.used++;
@@ -408,11 +421,12 @@ async function api(req, env, path) {
   }
   if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'rased=; Path=/; Max-Age=0' });
   if (!(await authed(req, env))) return json({ error: 'auth' }, 401);
-  if (path === '/api/settings' && method === 'GET') return json({ meta_app_id: await getS(env, 'meta_app_id') || '', meta_config_id: await getS(env, 'meta_config_id') || '', meta_secret_set: !!(await getS(env, 'meta_app_secret')), meta_perms: JSON.parse(await getS(env, 'meta_perms') || 'null'), x_client_id: await getS(env, 'x_client_id') || '', x_secret_set: !!(await getS(env, 'x_client_secret')), x_callback: new URL('/auth/x/callback', req.url).toString(), callback: new URL('/auth/meta/callback', req.url).toString() });
+  if (path === '/api/settings' && method === 'GET') return json({ meta_app_id: await getS(env, 'meta_app_id') || '', meta_config_id: await getS(env, 'meta_config_id') || '', meta_secret_set: !!(await getS(env, 'meta_app_secret')), meta_perms: JSON.parse(await getS(env, 'meta_perms') || 'null'), x_client_id: await getS(env, 'x_client_id') || '', x_secret_set: !!(await getS(env, 'x_client_secret')), x_callback: new URL('/auth/x/callback', req.url).toString(), x_usage: await xUsage(env), callback: new URL('/auth/meta/callback', req.url).toString() });
   if (path === '/api/settings' && method === 'POST') {
     const b = await req.json();
     if (b.meta_app_id) await setS(env, 'meta_app_id', String(b.meta_app_id).trim());
     if (b.meta_app_secret) await setS(env, 'meta_app_secret', String(b.meta_app_secret).trim());
+    if (b.x_cap && +b.x_cap >= 0) await setS(env, 'x_cap', String(Math.floor(+b.x_cap)));
     if (b.x_client_id) await setS(env, 'x_client_id', String(b.x_client_id).trim());
     if (b.x_client_secret) await setS(env, 'x_client_secret', String(b.x_client_secret).trim());
     if (typeof b.meta_config_id === 'string') await setS(env, 'meta_config_id', b.meta_config_id.trim());
