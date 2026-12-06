@@ -229,7 +229,11 @@ code{background:var(--zone);padding:2px 6px;border-radius:6px;font-size:14px;dir
     <button type="button" class="btn" id="saveMeta">حفظ</button>
     <p class="mut" style="margin-top:14px">رابط الرجوع اللي تحطه في إعدادات تسجيل الدخول في ميتا:</p>
     <p><code id="cbUrl"></code> <button type="button" id="copyCb">نسخ</button></p></section>
-  <section class="panel"><h3>مفاتيح إكس</h3>
+  <section class="panel"><h3>إكس بدون اشتراك: رفع ملف التحاليل</h3>
+    <p class="mut">من صفحة التحاليل في إكس صدّر بيانات المنشورات (ملف جدول بامتداد csv) وارفعه هنا. ما يحتاج ربط ولا بطاقة. ارفعه مرة كل أسبوع أو شهر؛ المنشورات المكررة تتحدث أرقامها بدون تكرار.</p>
+    <label for="xFile">ملف تحاليل إكس</label><input id="xFile" type="file" accept=".csv,text/csv">
+    <p id="xImpMsg" role="status" class="mut"></p></section>
+  <section class="panel"><h3>مفاتيح إكس (الربط المدفوع، اختياري)</h3>
     <p class="mut">من لوحة المطورين في إكس: برنامجك ثم مفاتيح تسجيل الدخول (OAuth 2.0 Client ID and Client Secret).</p>
     <label for="xId">رقم العميل Client ID</label><input id="xId" autocomplete="off">
     <label for="xSec">الرمز السري Client Secret</label><input id="xSec" type="password" autocomplete="off" placeholder="">
@@ -460,6 +464,19 @@ async function boot(){
 $('gateForm').addEventListener('submit',async e=>{e.preventDefault();$('gateMsg').textContent='';try{await jf($('gateForm').dataset.first?'/api/setup':'/api/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});GATE=false;$('pw').value='';await reload()}catch(err){$('gateMsg').textContent=err.message==='wrong'?'كلمة السر غلط.':err.message==='short'?'كلمة السر لازم 8 حروف أو أكثر.':'صار خطأ: '+err.message}});
 $('saveMeta').addEventListener('click',async()=>{try{await jf('/api/settings',{method:'POST',body:JSON.stringify({meta_app_id:$('mId').value,meta_app_secret:$('mSec').value,meta_config_id:$('mCfg').value})});$('mSec').value='';$('setMsg').innerHTML='<div class="msg ok">انحفظت المفاتيح.</div>';settings()}catch(e){$('setMsg').innerHTML=`<div class="msg err">${esc(e.message)}</div>`}});
 $('saveX').addEventListener('click',async()=>{try{await jf('/api/settings',{method:'POST',body:JSON.stringify({x_client_id:$('xId').value,x_client_secret:$('xSec').value,x_cap:$('xCap').value})});$('xSec').value='';$('setMsg').innerHTML='<div class="msg ok">انحفظت مفاتيح إكس. الحين اضغط «ربط إكس».</div>';settings();scrollTo(0,0)}catch(e){$('setMsg').innerHTML=`<div class="msg err">${esc(e.message)}</div>`}});
+function csvParse(t){const R=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===','){row.push(f);f=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.length>1||row[0])R.push(row);row=[]}else f+=ch}if(f||row.length){row.push(f);R.push(row)}return R}
+const XCOL={id:['post id','tweet id','معرف المنشور','معرّف المنشور','المعرف'],link:['post link','tweet permalink','permalink','رابط المنشور','الرابط'],text:['post text','tweet text','text','نص المنشور','النص'],date:['date','time','created','التاريخ','الوقت'],views:['impressions','مرات الظهور','الظهور','المشاهدات'],likes:['likes','الإعجابات','اعجابات'],replies:['replies','الردود'],reposts:['reposts','retweets','إعادات النشر','إعادة النشر'],quotes:['quotes','الاقتباسات'],shares:['shares','المشاركات'],saves:['bookmarks','الإشارات المرجعية','المحفوظات'],eng:['engagements','التفاعلات'],visits:['profile visits','زيارات الملف الشخصي'],follows:['new follows','follows','المتابعات الجديدة'],media:['media views','مشاهدات الوسائط']};
+$('xFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const m=$('xImpMsg');m.textContent='جاري قراءة الملف…';
+  try{let t=await f.text();t=t.replace(/^\ufeff/,'');const rows=csvParse(t);if(rows.length<2)throw new Error('الملف فاضي');
+    const H=rows[0].map(h=>h.trim().toLowerCase());const col=k=>{for(const n of XCOL[k]){const i=H.findIndex(h=>h===n);if(i>=0)return i}for(const n of XCOL[k]){const i=H.findIndex(h=>h.includes(n));if(i>=0)return i}return -1};
+    const C={};for(const k in XCOL)C[k]=col(k);
+    if(C.views<0||(C.id<0&&C.link<0)||C.date<0)throw new Error('ما عرفت أعمدة الملف. الأعمدة اللي فيه: '+rows[0].slice(0,12).join('، '));
+    const num=v=>+(String(v||'0').replace(/[^\d.]/g,''))||0;const g=(r,k)=>C[k]>=0?r[C[k]]:'';
+    const out=rows.slice(1).map(r=>{const link=g(r,'link');const id=g(r,'id')||((link.match(/status\/(\d+)/)||[])[1]||'');const d=Date.parse(g(r,'date'));
+      return{id,link,text:g(r,'text'),t:isNaN(d)?0:d/1000,views:num(g(r,'views')),likes:num(g(r,'likes')),replies:num(g(r,'replies')),shares:num(g(r,'reposts'))+num(g(r,'quotes'))+num(g(r,'shares')),saves:num(g(r,'saves')),eng:num(g(r,'eng')),visits:num(g(r,'visits')),follows:num(g(r,'follows')),type:num(g(r,'media'))>0?'photo':'text'}}).filter(r=>r.id&&r.t);
+    if(!out.length)throw new Error('ما لقيت منشورات بتاريخ ورقم صحيح في الملف');
+    let n=0;for(let i=0;i<out.length;i+=400){const r=await jf('/api/import/x',{method:'POST',body:JSON.stringify({rows:out.slice(i,i+400)})});n+=r.n;m.textContent=`انرفع ${fmt(n)} من ${fmt(out.length)}…`}
+    m.innerHTML=`<span class="msg ok">تم: انضاف أو تحدّث ${fmt(n)} منشور من إكس. حدّث الصفحة وبتلقاهم في الأرشيف والتقارير.</span>`}catch(er){m.innerHTML=`<span class="msg err">${esc(er.message)}</span>`}e.target.value=''});
 $('copyX').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('xCb').textContent);$('copyX').textContent='تم النسخ'}catch(e){}});
 $('copyCb').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('cbUrl').textContent);$('copyCb').textContent='تم النسخ'}catch(e){}});
 $('logout').addEventListener('click',async()=>{try{await jf('/api/logout')}catch(e){}location.reload()});
@@ -527,7 +544,7 @@ async function loadCm(more){const box=$('pdCm');if(!more)box.innerHTML='<p class
 function openPost(p){PD=p;PDNEXT=null;$('pdT').textContent=p.title;$('pdSub').textContent=`${P[p.k].n} · ${TYPES[p.t]} · ${when(p.dt.getTime()/1000)}`;
   const x=p.x||{},n=x.nav||{};
   $('pdKv').innerHTML=p.t==='story'?[kv('المشاهدات',p.views),kv('الوصول',p.reach||0),kv('الردود',p.com||0),kv('المشاركات والإرسال',p.sh||0),kv('مجموع التفاعل',x.interactions||0),kv('زيارات الحساب',x.profile_visits||0),kv('متابعين جدد',x.follows||0),kv('ضغط للتالي',n.tap_forward||0),kv('رجوع للسابق',n.tap_back||0),kv('خروج',n.tap_exit||0),kv('سحب للحساب التالي',n.swipe_forward||0)].join('')
-    :[kv('المشاهدات',p.views),kv('الوصول',p.reach||'—'),kv('الإعجابات',p.likes||0),kv('التعليقات',p.com||0),kv(p.k==='x'?'إعادة النشر والاقتباس':'المشاركات والإرسال',p.sh||0),kv('الحفظ',p.sav||0),kv('نسبة التفاعل',p.rate.toFixed(2)+'%')].join('');
+    :[kv('المشاهدات',p.views),kv('الوصول',p.reach||'—'),kv('الإعجابات',p.likes||0),kv('التعليقات',p.com||0),kv(p.k==='x'?'إعادة النشر والمشاركة':'المشاركات والإرسال',p.sh||0),kv('الحفظ',p.sav||0),kv('نسبة التفاعل',p.rate.toFixed(2)+'%')].join('');
   $('pdLink').innerHTML=p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">افتح المنشور في ${P[p.k].n}</a>`:'';
   const isS=p.t==='story';$('pdCmT').hidden=isS;$('pdCm').innerHTML=isS?'<p class="mut">الستوري ما عليه تعليقات؛ الردود توصل رسائل خاصة، وعددها فوق.'+(x.at?' آخر تحديث للأرقام: '+when(x.at)+'.':'')+'</p>':'';
   try{$('pdlg').showModal()}catch(e){$('pdlg').setAttribute('open','')}if(!isS)loadCm(false)}

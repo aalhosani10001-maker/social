@@ -175,7 +175,7 @@ async function followersDaily(env, c) {
   for (const a of accts) {
     try {
       let n = 0;
-      if (a.platform === 'x') { await xBill(env, 1); const d = await xget(c, XA + '/users/me?user.fields=public_metrics', await xToken(env, a)); n = (d.data && d.data.public_metrics && d.data.public_metrics.followers_count) || 0; }
+      if (a.platform === 'x') { if (!a.token) continue; await xBill(env, 1); const d = await xget(c, XA + '/users/me?user.fields=public_metrics', await xToken(env, a)); n = (d.data && d.data.public_metrics && d.data.public_metrics.followers_count) || 0; }
       else { const d = await gget(c, `${G}/${a.id}?fields=${a.platform === 'fb' ? 'followers_count,fan_count' : 'followers_count'}&access_token=${a.token}`); n = d.followers_count || d.fan_count || 0; }
       if (!n) continue;
       writes.push(env.DB.prepare('INSERT OR REPLACE INTO followers_daily(account_id,day,n,t) VALUES(?,?,?,?)').bind(a.id, day, n, now()));
@@ -241,7 +241,7 @@ async function xSnapshot(env, c) {
   // Once a day only (UAE date) to keep the bill tiny.
   const day = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
   if (await getS(env, 'x_snap_day') === day) return;
-  const { results: accts } = await env.DB.prepare("SELECT * FROM accounts WHERE platform='x' AND (meta IS NULL OR meta NOT LIKE 'err:%')").all();
+  const { results: accts } = await env.DB.prepare("SELECT * FROM accounts WHERE platform='x' AND token IS NOT NULL AND (meta IS NULL OR meta NOT LIKE 'err:%')").all();
   const t = Math.floor(now() / 1800) * 1800; const writes = [];
   for (const a of accts) {
     try {
@@ -433,6 +433,19 @@ async function api(req, env, path) {
     return json({ ok: true });
   }
   if (path === '/api/data') return json(await dataDump(env));
+  if (path === '/api/import/x' && method === 'POST') {
+    // Free route for X: rows parsed in the browser from X's own analytics export file.
+    const b = await req.json(); const rows = (b.rows || []).slice(0, 500);
+    const acc = 'x_csv';
+    await env.DB.prepare(`INSERT INTO accounts(id,platform,name,handle,token,followers,linked_at,meta,archive_done) VALUES(?,?,?,?,NULL,0,?,'csv',1)
+      ON CONFLICT(id) DO UPDATE SET handle=COALESCE(excluded.handle, accounts.handle)`).bind(acc, 'x', 'إكس (ملف التحاليل)', b.handle || null, now()).run();
+    const st = rows.filter(r => r.id && r.t).map(r => env.DB.prepare(`INSERT INTO posts(id,account_id,platform,type,caption,permalink,created_at,views,reach,likes,comments,shares,saves,insights_done,updated_at,extra)
+      VALUES(?,?,'x',?,?,?,?,?,0,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET views=MAX(posts.views,excluded.views), likes=MAX(posts.likes,excluded.likes),
+      comments=MAX(posts.comments,excluded.comments), shares=MAX(posts.shares,excluded.shares), saves=MAX(posts.saves,excluded.saves), extra=excluded.extra, updated_at=excluded.updated_at`)
+      .bind('x_' + String(r.id).replace(/\D/g, ''), acc, r.type || 'text', String(r.text || '').slice(0, 300), r.link || '', Math.floor(+r.t), +r.views || 0, +r.likes || 0, +r.replies || 0, +r.shares || 0, +r.saves || 0, now(), JSON.stringify({ engagements: +r.eng || 0, profile_visits: +r.visits || 0, follows: +r.follows || 0 })));
+    for (let i = 0; i < st.length; i += 100) await env.DB.batch(st.slice(i, i + 100));
+    return json({ ok: true, n: st.length });
+  }
   if (path === '/api/comments') { const q = new URL(req.url).searchParams; return json(await comments(env, q.get('id') || '', q.get('after'))); }
   if (path === '/api/sync' && method === 'POST') return json(await syncStep(env));
   if (path === '/api/account/delete' && method === 'POST') {
