@@ -219,7 +219,8 @@ code{background:var(--zone);padding:2px 6px;border-radius:6px;font-size:14px;dir
     <button type="button" id="syncBtn">تحديث الأرشيف الحين</button></div>
     <div id="permBox"></div>
     <p class="mut" id="syncMsg" role="status"></p>
-    <p class="mut">تيك توك وإكس: قريباً.</p></section>
+    <div class="row" style="margin-top:10px"><a class="btn" href="/auth/x/start" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;text-decoration:none;background:#0b0d14">ربط إكس</a></div>
+    <p class="mut">تيك توك: قريباً.</p></section>
   <section class="panel"><h3>مفاتيح ميتا</h3>
     <p class="mut">من لوحة برنامج Rased في ميتا: App settings ثم Basic.</p>
     <label for="mId">رقم البرنامج App ID</label><input id="mId" inputmode="numeric" autocomplete="off">
@@ -228,6 +229,13 @@ code{background:var(--zone);padding:2px 6px;border-radius:6px;font-size:14px;dir
     <button type="button" class="btn" id="saveMeta">حفظ</button>
     <p class="mut" style="margin-top:14px">رابط الرجوع اللي تحطه في إعدادات تسجيل الدخول في ميتا:</p>
     <p><code id="cbUrl"></code> <button type="button" id="copyCb">نسخ</button></p></section>
+  <section class="panel"><h3>مفاتيح إكس</h3>
+    <p class="mut">من لوحة المطورين في إكس: برنامجك ثم مفاتيح تسجيل الدخول (OAuth 2.0 Client ID and Client Secret).</p>
+    <label for="xId">رقم العميل Client ID</label><input id="xId" autocomplete="off">
+    <label for="xSec">الرمز السري Client Secret</label><input id="xSec" type="password" autocomplete="off" placeholder="">
+    <button type="button" class="btn" id="saveX">حفظ</button>
+    <p class="mut" style="margin-top:14px">رابط الرجوع اللي تحطه في إعدادات تسجيل الدخول في إكس (Callback URI):</p>
+    <p><code id="xCb"></code> <button type="button" id="copyX">نسخ</button></p></section>
   <button type="button" id="logout">تسجيل خروج</button>
 </main>
 
@@ -436,7 +444,7 @@ function loadReal(d){
 }
 async function settings(){
   if(!LIVEMODE){$('accList').innerHTML='<p class="mut">الإعدادات تشتغل في النسخة المرفوعة على الخادم بس.</p>';return}
-  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mCfg').value=s.meta_config_id||'';$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback;const need=['pages_show_list','pages_read_engagement','pages_read_user_content','read_insights','instagram_basic','instagram_manage_insights','instagram_manage_comments','business_management'];const pm=s.meta_perms;const box=$('permBox');if(box){if(!pm)box.innerHTML='';else{const miss=need.filter(x=>!pm.granted.includes(x));box.innerHTML=miss.length?`<div class="msg err">في آخر ربط ما أعطت ميتا هذي الصلاحيات: <bdi dir=ltr>${miss.join(', ')}</bdi>. أضفها في إعداد الدخول في ميتا ثم أعد الربط.</div>`:'<div class="msg ok">آخر ربط: كل الصلاحيات المطلوبة موجودة ✓</div>'}}}catch(e){}
+  try{const s=await jf('/api/settings');$('mId').value=s.meta_app_id;$('mCfg').value=s.meta_config_id||'';$('mSec').placeholder=s.meta_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('cbUrl').textContent=s.callback;$('xId').value=s.x_client_id||'';$('xSec').placeholder=s.x_secret_set?'محفوظ — اكتب جديد لو تبي تغيّره':'';$('xCb').textContent=s.x_callback||'';const need=['pages_show_list','pages_read_engagement','pages_read_user_content','read_insights','instagram_basic','instagram_manage_insights','instagram_manage_comments','business_management'];const pm=s.meta_perms;const box=$('permBox');if(box){if(!pm)box.innerHTML='';else{const miss=need.filter(x=>!pm.granted.includes(x));box.innerHTML=miss.length?`<div class="msg err">في آخر ربط ما أعطت ميتا هذي الصلاحيات: <bdi dir=ltr>${miss.join(', ')}</bdi>. أضفها في إعداد الدخول في ميتا ثم أعد الربط.</div>`:'<div class="msg ok">آخر ربط: كل الصلاحيات المطلوبة موجودة ✓</div>'}}}catch(e){}
   const a=SET.accounts||[];
   $('accList').innerHTML=a.length?a.map(x=>`<div class="acc"><i class="dot" style="background:${P[x.platform]?P[x.platform].c:'#888'}"></i><span>${esc(x.name||'')} <small class="mut">${esc(x.handle||'')} · ${P[x.platform]?P[x.platform].n:x.platform} · ${fmt(x.followers||0)} متابع${x.meta&&x.meta.startsWith('err:')?' · <b style="color:var(--dn)">متوقف: ناقص صلاحية</b>':x.archive_done?' · الأرشيف مكتمل':' · الأرشيف قيد السحب'}</small></span><button type="button" data-del="${esc(x.id)}">حذف</button></div>`).join(''):'<p class="mut">ما فيه حسابات للحين.</p>';
 }
@@ -449,6 +457,8 @@ async function boot(){
 }
 $('gateForm').addEventListener('submit',async e=>{e.preventDefault();$('gateMsg').textContent='';try{await jf($('gateForm').dataset.first?'/api/setup':'/api/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});GATE=false;$('pw').value='';await reload()}catch(err){$('gateMsg').textContent=err.message==='wrong'?'كلمة السر غلط.':err.message==='short'?'كلمة السر لازم 8 حروف أو أكثر.':'صار خطأ: '+err.message}});
 $('saveMeta').addEventListener('click',async()=>{try{await jf('/api/settings',{method:'POST',body:JSON.stringify({meta_app_id:$('mId').value,meta_app_secret:$('mSec').value,meta_config_id:$('mCfg').value})});$('mSec').value='';$('setMsg').innerHTML='<div class="msg ok">انحفظت المفاتيح.</div>';settings()}catch(e){$('setMsg').innerHTML=`<div class="msg err">${esc(e.message)}</div>`}});
+$('saveX').addEventListener('click',async()=>{try{await jf('/api/settings',{method:'POST',body:JSON.stringify({x_client_id:$('xId').value,x_client_secret:$('xSec').value})});$('xSec').value='';$('setMsg').innerHTML='<div class="msg ok">انحفظت مفاتيح إكس. الحين اضغط «ربط إكس».</div>';settings();scrollTo(0,0)}catch(e){$('setMsg').innerHTML=`<div class="msg err">${esc(e.message)}</div>`}});
+$('copyX').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('xCb').textContent);$('copyX').textContent='تم النسخ'}catch(e){}});
 $('copyCb').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('cbUrl').textContent);$('copyCb').textContent='تم النسخ'}catch(e){}});
 $('logout').addEventListener('click',async()=>{try{await jf('/api/logout')}catch(e){}location.reload()});
 const errTxt=e=>{const n=P[e.platform]?P[e.platform].n:e.platform;if(/pages_read_user_content/.test(e.msg))return`${n}: ناقص صلاحية قراءة منشورات الصفحة (pages_read_user_content). أضفها في ميتا وأعد الربط.`;if(/permission|OAuth|token/i.test(e.msg))return`${n}: مشكلة في الصلاحيات أو انتهت صلاحية الدخول. أعد الربط.`;return`${n}: ${e.msg}`};
@@ -475,7 +485,7 @@ $('fMonth').addEventListener('change',e=>{st.month=e.target.value;report()});
 $('arMore').addEventListener('click',()=>{st.more+=20;archive()});
 $('copyRep').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(st.repText);$('copyMsg').textContent='تم النسخ'}catch(err){$('copyMsg').textContent='ما قدرت أنسخ، حدّد النص يدوياً'}});
 $('dlgList').innerHTML=KEYS.map(k=>`<button type="button" data-p="${k}"><i class="dot" style="background:${P[k].c}"></i>ربط حساب ${P[k].n}</button>`).join('');
-$('dlgList').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;if(LIVEMODE&&(b.dataset.p==='ig'||b.dataset.p==='fb')){location.href='/auth/meta/start';return}$('dlgMsg').textContent=LIVEMODE?`ربط ${P[b.dataset.p].n}: قريباً.`:`ربط ${P[b.dataset.p].n} يشتغل في النسخة المرفوعة على الخادم. هنا بيانات تجريبية.`});
+$('dlgList').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;if(LIVEMODE&&(b.dataset.p==='ig'||b.dataset.p==='fb')){location.href='/auth/meta/start';return}if(LIVEMODE&&b.dataset.p==='x'){location.href='/auth/x/start';return}$('dlgMsg').textContent=LIVEMODE?`ربط ${P[b.dataset.p].n}: قريباً.`:`ربط ${P[b.dataset.p].n} يشتغل في النسخة المرفوعة على الخادم. هنا بيانات تجريبية.`});
 $('addBtn').addEventListener('click',()=>{$('dlgMsg').textContent='';try{$('dlg').showModal()}catch(err){$('dlg').setAttribute('open','')}});
 let AR=[],PD=null,PDNEXT=null;
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -508,14 +518,14 @@ const when=t=>new Date(t*1000).toLocaleString('en-GB',{day:'2-digit',month:'2-di
 async function loadCm(more){const box=$('pdCm');if(!more)box.innerHTML='<p class="mut">جاري تحميل التعليقات…</p>';$('pdMore').hidden=true;
   if(!LIVEMODE){box.innerHTML='<p class="mut">التعليقات تظهر في النسخة المرفوعة على الخادم بس.</p>';return}
   try{const r=await jf('/api/comments?id='+encodeURIComponent(PD.id)+(more&&PDNEXT?'&after='+encodeURIComponent(PDNEXT):''));
-    if(r.error){box.innerHTML=r.perm?'<p class="msg err">ميتا ما سمحت بقراءة التعليقات. أضف صلاحية <bdi dir=ltr>instagram_manage_comments</bdi> في إعداد الدخول في ميتا ثم أعد الربط من الإعدادات.</p>':`<p class="msg err">ما قدرت أجيب التعليقات: ${esc(r.error)}</p>`;return}
+    if(r.error==='x'){box.innerHTML='<p class="mut">ردود إكس ما نجيبها هنا، لأن قراءتها من إكس تنحسب بسعر أعلى. عددها موجود فوق، وتقدر تشوفها من رابط المنشور.</p>';return}if(r.error){box.innerHTML=r.perm?'<p class="msg err">ميتا ما سمحت بقراءة التعليقات. أضف صلاحية <bdi dir=ltr>instagram_manage_comments</bdi> في إعداد الدخول في ميتا ثم أعد الربط من الإعدادات.</p>':`<p class="msg err">ما قدرت أجيب التعليقات: ${esc(r.error)}</p>`;return}
     const h=r.items.map(c=>`<div class="cm"><b>${esc(c.who||'')}</b> <small class="n">${when(c.t)}${c.likes?' · ❤ '+fmt(c.likes):''}</small><div>${esc(c.text)}</div>${c.replies.map(x=>`<div class="rp"><b>${esc(x.who||'')}</b> <small class="n">${when(x.t)}</small><div>${esc(x.text)}</div></div>`).join('')}</div>`).join('');
     if(more)box.insertAdjacentHTML('beforeend',h);else box.innerHTML=h||'<p class="mut">ما فيه تعليقات على هذا المنشور.</p>';
     PDNEXT=r.next;$('pdMore').hidden=!r.next}catch(e){box.innerHTML=`<p class="msg err">صار خطأ: ${esc(e.message)}</p>`}}
 function openPost(p){PD=p;PDNEXT=null;$('pdT').textContent=p.title;$('pdSub').textContent=`${P[p.k].n} · ${TYPES[p.t]} · ${when(p.dt.getTime()/1000)}`;
   const x=p.x||{},n=x.nav||{};
   $('pdKv').innerHTML=p.t==='story'?[kv('المشاهدات',p.views),kv('الوصول',p.reach||0),kv('الردود',p.com||0),kv('المشاركات والإرسال',p.sh||0),kv('مجموع التفاعل',x.interactions||0),kv('زيارات الحساب',x.profile_visits||0),kv('متابعين جدد',x.follows||0),kv('ضغط للتالي',n.tap_forward||0),kv('رجوع للسابق',n.tap_back||0),kv('خروج',n.tap_exit||0),kv('سحب للحساب التالي',n.swipe_forward||0)].join('')
-    :[kv('المشاهدات',p.views),kv('الوصول',p.reach||'—'),kv('الإعجابات',p.likes||0),kv('التعليقات',p.com||0),kv('المشاركات والإرسال',p.sh||0),kv('الحفظ',p.sav||0),kv('نسبة التفاعل',p.rate.toFixed(2)+'%')].join('');
+    :[kv('المشاهدات',p.views),kv('الوصول',p.reach||'—'),kv('الإعجابات',p.likes||0),kv('التعليقات',p.com||0),kv(p.k==='x'?'إعادة النشر والاقتباس':'المشاركات والإرسال',p.sh||0),kv('الحفظ',p.sav||0),kv('نسبة التفاعل',p.rate.toFixed(2)+'%')].join('');
   $('pdLink').innerHTML=p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener">افتح المنشور في ${P[p.k].n}</a>`:'';
   const isS=p.t==='story';$('pdCmT').hidden=isS;$('pdCm').innerHTML=isS?'<p class="mut">الستوري ما عليه تعليقات؛ الردود توصل رسائل خاصة، وعددها فوق.'+(x.at?' آخر تحديث للأرقام: '+when(x.at)+'.':'')+'</p>':'';
   try{$('pdlg').showModal()}catch(e){$('pdlg').setAttribute('open','')}if(!isS)loadCm(false)}

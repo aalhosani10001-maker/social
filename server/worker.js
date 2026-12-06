@@ -83,6 +83,12 @@ async function syncAccount(env, c, a) {
         const d = await gget(c, a.cursor || `${G}/${a.id}/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count&limit=50&access_token=${a.token}`);
         rows = (d.data || []).map(m => ({ id: m.id, account_id: a.id, platform: 'ig', type: igType(m), caption: m.caption, permalink: m.permalink, created_at: Math.floor(Date.parse(m.timestamp) / 1000), likes: m.like_count, comments: m.comments_count }));
         next = d.paging && d.paging.next;
+      } else if (a.platform === 'x') {
+        const tok = await xToken(env, a); const uid = a.id.slice(2);
+        const d = await xget(c, `${XA}/users/${uid}/tweets?max_results=100&exclude=retweets,replies&${X_FIELDS}` + (a.cursor ? '&pagination_token=' + encodeURIComponent(a.cursor) : ''), tok);
+        const ty = xMediaTypes(d); const user = (a.handle || '').replace('@', '');
+        rows = (d.data || []).map(m => xRow(a, m, ty(m), user));
+        next = d.meta && d.meta.next_token;
       } else if (a.platform === 'fb') {
         const d = await gget(c, a.cursor || `${G}/${a.id}/published_posts?fields=id,message,created_time,permalink_url,status_type,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)&limit=50&access_token=${a.token}`);
         rows = (d.data || []).map(p => { const st = p.status_type || ''; return { id: p.id, account_id: a.id, platform: 'fb', type: /video/.test(st) ? 'video' : /photo/.test(st) ? 'photo' : /album/.test(st) ? 'album' : 'text', caption: p.message, permalink: p.permalink_url, created_at: Math.floor(Date.parse(p.created_time) / 1000), likes: p.reactions && p.reactions.summary ? p.reactions.summary.total_count : 0, comments: p.comments && p.comments.summary ? p.comments.summary.total_count : 0, shares: p.shares ? p.shares.count : 0 }; });
@@ -92,6 +98,7 @@ async function syncAccount(env, c, a) {
       writes.push(env.DB.prepare('UPDATE accounts SET cursor=?, archive_done=? WHERE id=?').bind(next || null, next ? 0 : 1, a.id));
       await runBatch(env, writes.splice(0));
     }
+    if (a.platform === 'x') return; // X numbers come with the list itself
     const room = Math.min(INS_PER_STEP, BUDGET - c.used);
     if (room <= 0) return;
     const { results } = await env.DB.prepare('SELECT id FROM posts WHERE account_id=? AND insights_done=0 ORDER BY created_at DESC LIMIT ?').bind(a.id, room).all();
@@ -161,12 +168,14 @@ async function syncStep(env, c = ctx()) {
 async function followersDaily(env, c) {
   const day = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); // UAE date
   if (await getS(env, 'fol_day') === day) return;
-  const { results: accts } = await env.DB.prepare("SELECT id, platform, token FROM accounts WHERE meta IS NULL OR meta NOT LIKE 'err:%'").all();
+  const { results: accts } = await env.DB.prepare("SELECT * FROM accounts WHERE meta IS NULL OR meta NOT LIKE 'err:%'").all();
   const writes = [];
   for (const a of accts) {
     try {
-      const d = await gget(c, `${G}/${a.id}?fields=${a.platform === 'fb' ? 'followers_count,fan_count' : 'followers_count'}&access_token=${a.token}`);
-      const n = d.followers_count || d.fan_count || 0; if (!n) continue;
+      let n = 0;
+      if (a.platform === 'x') { const d = await xget(c, XA + '/users/me?user.fields=public_metrics', await xToken(env, a)); n = (d.data && d.data.public_metrics && d.data.public_metrics.followers_count) || 0; }
+      else { const d = await gget(c, `${G}/${a.id}?fields=${a.platform === 'fb' ? 'followers_count,fan_count' : 'followers_count'}&access_token=${a.token}`); n = d.followers_count || d.fan_count || 0; }
+      if (!n) continue;
       writes.push(env.DB.prepare('INSERT OR REPLACE INTO followers_daily(account_id,day,n,t) VALUES(?,?,?,?)').bind(a.id, day, n, now()));
       writes.push(env.DB.prepare('UPDATE accounts SET followers=? WHERE id=?').bind(n, a.id));
     } catch (e) { if (e.message === 'budget') break; }
@@ -213,6 +222,7 @@ async function stories(env, c) {
 async function comments(env, id, after) {
   const p = await env.DB.prepare('SELECT p.platform, a.token FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=?').bind(id).first();
   if (!p) return { error: 'not found' };
+  if (p.platform === 'x') return { error: 'x' };
   const c = ctx(); const aft = after ? `&after=${encodeURIComponent(after)}` : '';
   try {
     if (p.platform === 'ig') {
@@ -224,11 +234,32 @@ async function comments(env, id, after) {
   } catch (e) { return { error: e.message, perm: /permission|#10\b|#200|\(#10\)|\(#200\)/i.test(e.message) }; }
 }
 
+// Every run: fresh numbers for X posts of the last 7 days (one request for up to 100 posts; X bills each post once per day).
+async function xSnapshot(env, c) {
+  const { results: accts } = await env.DB.prepare("SELECT * FROM accounts WHERE platform='x' AND (meta IS NULL OR meta NOT LIKE 'err:%')").all();
+  const t = Math.floor(now() / 1800) * 1800; const writes = [];
+  for (const a of accts) {
+    try {
+      const { results } = await env.DB.prepare('SELECT id FROM posts WHERE account_id=? AND created_at > ? ORDER BY created_at DESC LIMIT 100').bind(a.id, now() - 7 * 86400).all();
+      if (!results.length) continue;
+      const tok = await xToken(env, a);
+      const d = await xget(c, `${XA}/tweets?ids=${results.map(r => r.id.slice(2)).join(',')}&${X_FIELDS}`, tok);
+      const ty = xMediaTypes(d); const user = (a.handle || '').replace('@', '');
+      for (const m of d.data || []) {
+        const r = xRow(a, m, ty(m), user);
+        writes.push(env.DB.prepare('UPDATE posts SET views=MAX(views,?),likes=?,comments=?,shares=MAX(shares,?),saves=?,updated_at=? WHERE id=?').bind(r.views, r.likes, r.comments, r.shares, r.saves, now(), r.id));
+        writes.push(env.DB.prepare('INSERT OR REPLACE INTO snapshots(post_id,t,views,likes,comments,shares,saves) VALUES(?,?,?,?,?,?,?)').bind(r.id, t, r.views, r.likes, r.comments, r.shares, r.saves));
+      }
+    } catch (e) { if (e.message === 'budget') break; if (e.graph) writes.push(env.DB.prepare('UPDATE accounts SET meta=? WHERE id=?').bind('err:' + e.message.slice(0, 300), a.id)); }
+  }
+  await runBatch(env, writes);
+}
+
 // Hourly: snapshot recent posts (last 7 days).
 async function snapshot(env, c) {
   const t = Math.floor(now() / 3600) * 3600; const writes = [];
   const { results } = await env.DB.prepare(`SELECT p.id,p.platform,a.token FROM posts p JOIN accounts a ON a.id=p.account_id
-    WHERE p.created_at > ? AND p.type != 'story' AND (a.meta IS NULL OR a.meta NOT LIKE 'err:%') ORDER BY p.created_at DESC LIMIT 8`).bind(now() - 7 * 86400).all();
+    WHERE p.created_at > ? AND p.type != 'story' AND p.platform IN ('ig','fb') AND (a.meta IS NULL OR a.meta NOT LIKE 'err:%') ORDER BY p.created_at DESC LIMIT 8`).bind(now() - 7 * 86400).all();
   try {
     await inGroups(results, 4, async p => {
       try {
@@ -248,6 +279,71 @@ async function snapshot(env, c) {
     });
   } catch (e) { if (e.message !== 'budget') throw e; }
   finally { await runBatch(env, writes); }
+}
+
+// ---- X (Twitter): OAuth 2.0 with PKCE, owned reads (the developer app must belong to the same X account) ----
+const XA = 'https://api.x.com/2';
+async function xget(c, url, token) {
+  if (c.used >= BUDGET) throw new Error('budget');
+  c.used++;
+  const r = await fetch(url, { headers: { authorization: 'Bearer ' + token } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || (d.errors && !d.data)) { const e = new Error((d.detail || d.title || (d.errors && d.errors[0] && (d.errors[0].detail || d.errors[0].message))) || ('HTTP ' + r.status)); e.graph = r.status !== 429 && r.status < 500; throw e; }
+  return d;
+}
+async function xTokenCall(env, body) {
+  const id = await getS(env, 'x_client_id'), sec = await getS(env, 'x_client_secret');
+  const r = await fetch(XA + '/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: 'Basic ' + btoa(id + ':' + sec) }, body: new URLSearchParams(Object.assign({ client_id: id }, body)) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) { const e = new Error(d.error_description || d.error || ('HTTP ' + r.status)); e.graph = true; throw e; }
+  return { access: d.access_token, refresh: d.refresh_token, exp: now() + (d.expires_in || 7200) };
+}
+// Access tokens last about 2 hours; refresh before use and store the new pair.
+async function xToken(env, a) {
+  let t; try { t = JSON.parse(a.token); } catch (e) { const er = new Error('bad token'); er.graph = true; throw er; }
+  if (t.exp > now() + 120) return t.access;
+  const n = await xTokenCall(env, { grant_type: 'refresh_token', refresh_token: t.refresh });
+  if (!n.refresh) n.refresh = t.refresh;
+  a.token = JSON.stringify(n);
+  await env.DB.prepare('UPDATE accounts SET token=? WHERE id=?').bind(a.token, a.id).run();
+  return n.access;
+}
+const xRow = (a, m, mediaType, user) => {
+  const pm = m.public_metrics || {};
+  return { id: 'x_' + m.id, account_id: a.id, platform: 'x', type: mediaType || 'text', caption: m.text, permalink: `https://x.com/${user}/status/${m.id}`,
+    created_at: Math.floor(Date.parse(m.created_at) / 1000), views: pm.impression_count || 0, likes: pm.like_count || 0, comments: pm.reply_count || 0,
+    shares: (pm.retweet_count || 0) + (pm.quote_count || 0), saves: pm.bookmark_count || 0, insights_done: 1 };
+};
+function xMediaTypes(d) {
+  const mt = {}; for (const m of (d.includes && d.includes.media) || []) mt[m.media_key] = m.type;
+  return t => { const k = (t.attachments && t.attachments.media_keys) || []; const ty = k.map(x => mt[x]); return ty.includes('video') || ty.includes('animated_gif') ? 'video' : ty.length > 1 ? 'album' : ty.includes('photo') ? 'photo' : 'text'; };
+}
+const X_FIELDS = 'tweet.fields=created_at,public_metrics,attachments&expansions=attachments.media_keys&media.fields=type';
+async function xStart(req, env) {
+  const id = await getS(env, 'x_client_id');
+  if (!id) return Response.redirect(new URL('/#settings-err-' + encodeURIComponent('أدخل مفاتيح إكس أول'), req.url).toString(), 302);
+  const ver = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  const ch = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ver)));
+  const state = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  await setS(env, 'x_state', state); await setS(env, 'x_verifier', ver);
+  const redirect = new URL('/auth/x/callback', req.url).toString();
+  const q = new URLSearchParams({ response_type: 'code', client_id: id, redirect_uri: redirect, scope: 'tweet.read users.read offline.access', state, code_challenge: ch, code_challenge_method: 'S256' });
+  return Response.redirect('https://x.com/i/oauth2/authorize?' + q, 302);
+}
+async function xCallback(req, env) {
+  const u = new URL(req.url);
+  const back = msg => Response.redirect(new URL('/#settings-' + encodeURIComponent(msg), req.url).toString(), 302);
+  if (u.searchParams.get('state') !== await getS(env, 'x_state')) return back('err-state');
+  const code = u.searchParams.get('code'); if (!code) return back('err-cancel');
+  try {
+    const t = await xTokenCall(env, { grant_type: 'authorization_code', code, redirect_uri: new URL('/auth/x/callback', req.url).toString(), code_verifier: await getS(env, 'x_verifier') });
+    const me = await xget(ctx(), XA + '/users/me?user.fields=public_metrics,username,name', t.access);
+    const m = me.data;
+    await env.DB.prepare(`INSERT INTO accounts(id,platform,name,handle,token,followers,linked_at) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET token=excluded.token, followers=excluded.followers, name=excluded.name, handle=excluded.handle, meta=NULL`)
+      .bind('x_' + m.id, 'x', m.name, '@' + m.username, JSON.stringify(t), (m.public_metrics && m.public_metrics.followers_count) || 0, now()).run();
+    return back('ok-1');
+  } catch (e) { return back('err-' + e.message.slice(0, 120)); }
 }
 
 // ---- Meta login ----
@@ -312,11 +408,13 @@ async function api(req, env, path) {
   }
   if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'rased=; Path=/; Max-Age=0' });
   if (!(await authed(req, env))) return json({ error: 'auth' }, 401);
-  if (path === '/api/settings' && method === 'GET') return json({ meta_app_id: await getS(env, 'meta_app_id') || '', meta_config_id: await getS(env, 'meta_config_id') || '', meta_secret_set: !!(await getS(env, 'meta_app_secret')), meta_perms: JSON.parse(await getS(env, 'meta_perms') || 'null'), callback: new URL('/auth/meta/callback', req.url).toString() });
+  if (path === '/api/settings' && method === 'GET') return json({ meta_app_id: await getS(env, 'meta_app_id') || '', meta_config_id: await getS(env, 'meta_config_id') || '', meta_secret_set: !!(await getS(env, 'meta_app_secret')), meta_perms: JSON.parse(await getS(env, 'meta_perms') || 'null'), x_client_id: await getS(env, 'x_client_id') || '', x_secret_set: !!(await getS(env, 'x_client_secret')), x_callback: new URL('/auth/x/callback', req.url).toString(), callback: new URL('/auth/meta/callback', req.url).toString() });
   if (path === '/api/settings' && method === 'POST') {
     const b = await req.json();
     if (b.meta_app_id) await setS(env, 'meta_app_id', String(b.meta_app_id).trim());
     if (b.meta_app_secret) await setS(env, 'meta_app_secret', String(b.meta_app_secret).trim());
+    if (b.x_client_id) await setS(env, 'x_client_id', String(b.x_client_id).trim());
+    if (b.x_client_secret) await setS(env, 'x_client_secret', String(b.x_client_secret).trim());
     if (typeof b.meta_config_id === 'string') await setS(env, 'meta_config_id', b.meta_config_id.trim());
     return json({ ok: true });
   }
@@ -337,11 +435,13 @@ export default {
     try {
       if (path.startsWith('/api/')) return await api(req, env, path);
       if (path === '/auth/meta/start') return (await authed(req, env)) ? metaStart(req, env) : Response.redirect(new URL('/', req.url).toString(), 302);
+      if (path === '/auth/x/start') return (await authed(req, env)) ? xStart(req, env) : Response.redirect(new URL('/', req.url).toString(), 302);
+      if (path === '/auth/x/callback') return (await authed(req, env)) ? xCallback(req, env) : Response.redirect(new URL('/', req.url).toString(), 302);
       if (path === '/auth/meta/callback') return (await authed(req, env)) ? metaCallback(req, env) : Response.redirect(new URL('/', req.url).toString(), 302);
       return env.ASSETS.fetch(req);
     } catch (e) { return json({ error: String(e.message || e) }, 500); }
   },
   async scheduled(ev, env, ctxw) {
-    ctxw.waitUntil((async () => { const c = ctx(); await migrate(env); await followersDaily(env, c); await stories(env, c); await snapshot(env, c); await syncStep(env, c); })());
+    ctxw.waitUntil((async () => { const c = ctx(); await migrate(env); await followersDaily(env, c); await stories(env, c); await xSnapshot(env, c); await snapshot(env, c); await syncStep(env, c); })());
   }
 };
